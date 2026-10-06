@@ -114,7 +114,7 @@ myflow artifacts init --location checkout
 
 The remote is a Git repository you create and own. **Keep it private.** Artifacts quote code and record decisions. MyFlow warns when it can tell a remote is public, and it names no particular repository anywhere.
 
-Only workstreams — including their stage feedback — repository maps, and onboarding records are ever pushed. Your configuration, credentials, and raw observations stay on the machine, enforced by both the store's `.gitignore` and the sync command.
+Only allowlisted paths are pushed: per-repository workstreams (including stage feedback), repository maps, onboarding records, legacy artifacts, and `story/**` pages, plus the corpus entry page at `repositories/index.html`. Story pages quote artifacts into the same private remote. Your configuration, credentials, and raw observations stay on the machine, enforced by both the store's `.gitignore` and the sync command.
 
 | Command | What it does |
 |---|---|

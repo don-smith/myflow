@@ -78,6 +78,97 @@ async function fixture({ remote = true } = {}) {
 }
 
 const prefix = `repositories/${IDENTITY.join("/")}/workstreams`;
+const storyPrefix = `repositories/${IDENTITY.join("/")}/story`;
+
+test("story pages and the corpus index are allowlisted; near-misses are not", () => {
+  for (const path of [
+    `${storyPrefix}/index.html`,
+    `${storyPrefix}/chapters/x.html`,
+    `${storyPrefix}/src/main.json`,
+    `${storyPrefix}/lenses/a.md`,
+    "repositories/local/abc/story/state.json",
+    "repositories/index.html",
+  ]) assert.equal(isAllowlistedStorePath(path), true, path);
+  for (const path of [
+    `repositories/${IDENTITY.join("/")}/story-PROTOTYPE/index.html`,
+    "repositories/other.html",
+    storyPrefix,
+    `${storyPrefix}/../observations/x`,
+    "index.html",
+    `${storyPrefix}/.git/config`,
+    `${storyPrefix}/page.tmp/x`,
+    `${storyPrefix}/page.lock/x`,
+  ]) assert.equal(isAllowlistedStorePath(path), false, path);
+  for (const rule of [
+    "!/repositories/*/*/*/story/**",
+    "!/repositories/local/*/story/**",
+    "!/repositories/index.html",
+  ]) assert.ok(STORE_GITIGNORE.split("\n").includes(rule), rule);
+});
+
+test("init includes existing story paths and corpus index but not prototype paths", async () => {
+  const context = await fixture();
+  const story = join(context.home, storyPrefix, "index.html");
+  const corpusIndex = join(context.home, "repositories", "index.html");
+  const prototype = join(context.storeRepository, "story-PROTOTYPE", "index.html");
+  for (const path of [story, corpusIndex, prototype]) {
+    await mkdir(join(path, ".."), { recursive: true });
+    await writeFile(path, "page\n");
+  }
+  const initialized = await init({ cwd: context.repo, env: context.env, location: "home", remote: context.remotePath });
+  assert.equal(initialized.ok, true, JSON.stringify(initialized));
+  const files = await context.remoteFiles();
+  assert.ok(files.includes(`${storyPrefix}/index.html`));
+  assert.ok(files.includes("repositories/index.html"));
+  assert.equal(files.some((path) => path.includes("story-PROTOTYPE/")), false);
+});
+
+test("story folder and corpus index sync by path and pull restores them", async () => {
+  const context = await fixture();
+  await init({ cwd: context.repo, env: context.env, location: "home", remote: context.remotePath });
+  const story = join(context.home, storyPrefix);
+  const corpusIndex = join(context.home, "repositories", "index.html");
+  await mkdir(join(story, "chapters"), { recursive: true });
+  await writeFile(join(story, "index.html"), "story main\n");
+  await writeFile(join(story, "chapters", "old.html"), "old chapter\n");
+  await writeFile(corpusIndex, "corpus index\n");
+  const prototype = join(context.storeRepository, "story-PROTOTYPE", "index.html");
+  await mkdir(join(prototype, ".."), { recursive: true });
+  await writeFile(prototype, "not synced\n");
+
+  const result = await runCli(context, "sync", "--path", storyPrefix, "--path", "repositories/index.html");
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.results[0].status, "pushed");
+  assert.ok((await context.remoteFiles()).includes(`${storyPrefix}/index.html`));
+  assert.ok((await context.remoteFiles()).includes("repositories/index.html"));
+  assert.equal((await context.remoteFiles()).some((path) => path.includes("story-PROTOTYPE/")), false);
+
+  await rm(join(story, "chapters", "old.html"));
+  await writeFile(join(story, "chapters", "new.html"), "new chapter\n");
+  const updated = await runCli(context, "sync", "--path", storyPrefix, "--path", "repositories/index.html");
+  assert.equal(updated.ok, true, JSON.stringify(updated));
+  const files = await context.remoteFiles();
+  assert.ok(files.includes(`${storyPrefix}/chapters/new.html`));
+  assert.equal(files.includes(`${storyPrefix}/chapters/old.html`), false);
+  assert.ok(files.includes("repositories/index.html"));
+  assert.equal(files.some((path) => path.includes("story-PROTOTYPE/")), false);
+
+  const otherHome = join(context.root, "other-home");
+  const otherEnv = { ...context.env, MYFLOW_HOME: otherHome };
+  await init({ cwd: context.repo, env: otherEnv, location: "home", remote: context.remotePath });
+  const localStory = join(otherHome, storyPrefix);
+  const localIndex = join(otherHome, "repositories", "index.html");
+  await writeFile(join(localStory, "index.html"), "local edit\n");
+  await rm(join(localStory, "chapters", "new.html"));
+  await rm(localIndex);
+  const pulled = await pull({ cwd: context.repo, env: otherEnv });
+  assert.ok(pulled.restored.includes(`${storyPrefix}/chapters/new.html`));
+  assert.ok(pulled.restored.includes("repositories/index.html"));
+  assert.equal(await readFile(join(localStory, "chapters", "new.html"), "utf8"), "new chapter\n");
+  assert.equal(await readFile(localIndex, "utf8"), "corpus index\n");
+  assert.equal(await readFile(join(localStory, "index.html"), "utf8"), "local edit\n");
+  await assert.rejects(stat(join(otherHome, "repositories", ...IDENTITY, "story-PROTOTYPE")), { code: "ENOENT" });
+});
 
 async function runCli(context, ...args) {
   const { stdout } = await execFile(process.execPath, [cli, "artifacts", ...args, "--cwd", context.repo], { env: context.env });

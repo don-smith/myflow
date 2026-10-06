@@ -31,10 +31,13 @@ export const STORE_GITIGNORE = `# MyFlow artifact store: ignore everything, then
 !/repositories/*/*/*/onboarding/**
 !/repositories/*/*/*/workstreams/**
 !/repositories/*/*/*/legacy-artifacts/**
+!/repositories/*/*/*/story/**
+!/repositories/index.html
 !/repositories/local/*/repository-map.md
 !/repositories/local/*/onboarding/**
 !/repositories/local/*/workstreams/**
 !/repositories/local/*/legacy-artifacts/**
+!/repositories/local/*/story/**
 /config/
 /repositories/**/observations/
 *.lock
@@ -53,7 +56,7 @@ and decisions.
 
 const CHECKOUT_GITIGNORE = "*\n";
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-const REPOSITORY_CHILDREN = Object.freeze(["repository-map.md", "onboarding", "workstreams", "legacy-artifacts"]);
+const REPOSITORY_CHILDREN = Object.freeze(["repository-map.md", "onboarding", "workstreams", "legacy-artifacts", "story"]);
 const RETRYABLE_PUSH = /non-fast-forward|fetch first|stale info|cannot lock ref|failed to update ref|incorrect old value|reference already exists/i;
 const MAX_ATTEMPTS = 10;
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
@@ -82,11 +85,13 @@ export function isAllowlistedStorePath(relativePath) {
   }
   if (segments.length === 1) return segments[0] === ".gitignore" || segments[0] === "README.md";
   if (segments[0] !== "repositories") return false;
+  if (relativePath === "repositories/index.html") return true;
   const identityLength = segments[1] === "local" ? 2 : 3;
   const rest = segments.slice(1 + identityLength);
   if (rest.length === 0) return false;
   if (rest.length === 1) return rest[0] === "repository-map.md";
   if (rest[0] === "workstreams") return rest.length >= 3;
+  if (rest[0] === "story") return rest.length >= 2;
   return rest[0] === "onboarding" || rest[0] === "legacy-artifacts";
 }
 
@@ -359,7 +364,7 @@ async function listDirectories(path) {
 /** Every allowlisted top-level target present in the store folder. */
 async function allowlistedRoots(home) {
   const roots = [];
-  for (const name of [".gitignore", "README.md"]) if (existsSync(join(home, name))) roots.push(name);
+  for (const name of [".gitignore", "README.md", "repositories/index.html"]) if (existsSync(join(home, name))) roots.push(name);
   const repositories = join(home, "repositories");
   const identities = [];
   for (const host of await listDirectories(repositories)) {
