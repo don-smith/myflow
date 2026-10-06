@@ -41,6 +41,8 @@ After the final green phase, Implement reads the installed `verify` skill and ex
 - Scope offers an isolated branch/worktree after it can name the workstream and before the durable alignment artifact is finalized. In trunk-based repositories, it records the same workstream ID and continues in the current checkout.
 - A fresh session normally resumes from the workstream manifest and current stage artifact in that directory. Mid-stage interruptions use a handoff in the same workstream directory.
 
+- The `story` skill narrates repository artifacts through validated page sources, three shipped lenses, and dated chapters. The artifact-store allowlist admits only `repositories/<identity>/story/**` and `repositories/index.html` for stories; the pages quote artifacts into the same private remote. Per-repository lenses live inside the synced story folder.
+
 ### Planning-depth decisions
 
 - Every executable plan has a **design disposition**: locked into existing architecture, localized design, or structural design required.
@@ -90,7 +92,7 @@ After the final green phase, Implement reads the installed `verify` skill and ex
 3. **Implement → Verify, Close, and retained-skill slices** — resolver-aware checkpoints, automatic Verify transition, three-lane code review with independent P0/P1 verification, exact-scope commit-list support, review-evidence Close gate, corrective-phase contract, proportionate closeout, and initial retained-skill sweep. **Complete** (delivered by proactive-code-review workstream; 9 commits; 93 contract tests).
 4. **Public documentation and scenario testing** — README/contract/status coherence plus trivial, medium, and structural desk scenarios. **Complete.**
 5. **Real end-to-end pilot** — the first bounded product workstream completed and produced the initial observation and report contract. **Complete.**
-6. **Portable core** — slim the package to 20 agent-neutral skills, move workstream artifacts into a user-configured store with an optional private remote, record every stage edge through one boundary command, and ship one documented install step per agent. **Complete, pending per-agent install smoke tests.**
+6. **Portable core** — slim the package to agent-neutral skills, move workstream artifacts into a user-configured store with an optional private remote, record every stage edge through one boundary command, and ship one documented install step per agent. **Complete, pending per-agent install smoke tests.**
 7. **Next action: install smoke tests and comparative pilots** — install the package in each agent the developer runs, confirm the user-only skills and the session variables, then use workstream observations to test whether the recorded improvement hypotheses recur.
 
 ## Operating rule

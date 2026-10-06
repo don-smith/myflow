@@ -125,6 +125,10 @@ Only allowlisted paths are pushed: per-repository workstreams (including stage f
 
 Run them as `myflow artifacts <command>` after installing, or `node skills/myflow/scripts/cli.mjs artifacts <command>` from a checkout. Every command prints one JSON object.
 
+## Repository stories
+
+Ask the `story` skill to tell a repository’s story or answer a question with a dated chapter. It reads the artifact record, writes cited narrative through validated page sources, and assembles offline HTML with three linkable lens tabs. The entry page at `repositories/index.html` lists narrated repositories; each story links back to it. The skill pulls before writing and syncs the story folder and entry page to the same private artifact remote. See `skills/story/references/styling.md` for reader theme overrides.
+
 ## Workflow
 
 ```text
@@ -185,7 +189,7 @@ The last two rows are a real limitation, not an oversight. If you run Kilo Code 
 
 ## What ships
 
-Twenty skills, the artifact-store and stage-boundary scripts they call, and the two contract documents. Four manifests describe the same `skills/` tree to four ecosystems:
+The core skills, including `story`, the artifact-store and stage-boundary scripts they call, and the two contract documents. Four manifests describe the same `skills/` tree to four ecosystems:
 
 | Manifest | Read by |
 |---|---|
