@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "myflow-story-page/v1",
+  "kind": "chapter",
+  "key": "20261006T120000Z_turn",
+  "title": "A turn",
+  "question": "What changed?",
+  "lens": "friction-rework",
+  "asked": "2026-10-06",
+  "summary": "A change",
+  "bottomLine": "<p>Read <a href=\"../../workstreams/journaled/workstream.md\">manifest</a>.</p>",
+  "sections": [
+    { "question": "Evidence?", "body": "<p><a href=\"../../workstreams/journaled/workstream.md\">record</a></p>" }
+  ]
+}

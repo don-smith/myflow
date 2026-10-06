@@ -1,0 +1,147 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cp, mkdtemp, mkdir, readFile, writeFile, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+const fixture = resolve('tests/fixtures/story/repository');
+const cli = resolve('skills/story/scripts/story.mjs');
+const lenses = ['investment-priority', 'friction-rework', 'decisions-reversals'];
+async function setup(t, identity = 'github.com/don-smith/myflow') {
+  const root = await mkdtemp(join(tmpdir(), 'story-assemble-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const repository = join(root, 'repositories', identity);
+  await mkdir(repository, { recursive: true });
+  await cp(fixture, repository, { recursive: true });
+  const story = join(repository, 'story');
+  await mkdir(story, { recursive: true });
+  const src = join(root, 'page.json');
+  const args = ['--repository-dir', repository, '--store-root', root];
+  function run(command, ...rest) { return spawnSync(process.execPath, [cli, command, ...rest, ...args], { encoding: 'utf8' }); }
+  async function assemble(source) {
+    await writeFile(src, JSON.stringify(source));
+    return run('assemble', '--src', src);
+  }
+  const workstream = JSON.parse(await readFile(resolve('tests/fixtures/story/pages/workstream.json'), 'utf8'));
+  const main = JSON.parse(await readFile(resolve('tests/fixtures/story/pages/main.json'), 'utf8'));
+  const section = workstream.sections[0];
+  return { root, repository, story, run, assemble, src, section, workstream, main };
+}
+const ok = result => assert.equal(result.status, 0, `${result.stderr}\n${result.stdout}`);
+
+test('rejects an uncited section, a missing link target, an external link, a disallowed tag, and a --story-* declaration', async t => {
+  const x = await setup(t);
+  for (const body of ['<p>No citation.</p>', '<p><a href="../missing.md">missing</a></p>', '<p><a href="https://example.com">offsite</a></p>', '<img src="x"> <a href="../../workstreams/journaled/workstream.md">citation</a>', '<style>--story-background: red</style><a href="../../workstreams/journaled/workstream.md">citation</a>', '<p style="--story-text:red"><a href="../../workstreams/journaled/workstream.md">citation</a></p>']) {
+    const result = await x.assemble({ ...x.workstream, sections: [{ question: 'Why?', body }] });
+    assert.notEqual(result.status, 0, body);
+    await assert.rejects(stat(join(x.story, 'state.json')));
+  }
+  assert.notEqual((await x.assemble({ ...x.workstream, '--story-background': 'red' })).status, 0);
+  await assert.rejects(stat(join(x.story, 'state.json')));
+});
+test('chapters are written once; a second assemble of the same chapter fails', async t => {
+  const x = await setup(t);
+  const chapter = { ...x.workstream, kind: 'chapter', key: '20261006T120000Z_turn', question: 'What changed?', lens: 'friction-rework', asked: '2026-10-06', summary: 'A change', readThrough: '2026-10-06', title: 'A turn' };
+  chapter.sections = [{ question: 'Evidence?', body: '<p><a href="../../workstreams/journaled/workstream.md">record</a></p>' }];
+  ok(await x.assemble(chapter));
+  const html = await readFile(join(x.story, 'chapters', `${chapter.key}.html`), 'utf8');
+  assert.notEqual((await x.assemble(chapter)).status, 0);
+  assert.equal(await readFile(join(x.story, 'chapters', `${chapter.key}.html`), 'utf8'), html);
+  const state = JSON.parse(await readFile(join(x.story, 'state.json'), 'utf8'));
+  assert.equal(state.chapters[0].question, 'What changed?');
+});
+test('assembled pages inline CSS, load no external resource, and declare no --story-* property', async t => {
+  const x = await setup(t);
+  ok(await x.assemble(x.workstream));
+  const html = await readFile(join(x.story, 'workstreams/journaled.html'), 'utf8');
+  assert.match(html, /<style>/);
+  assert.match(html, /var\(--story-background,/);
+  assert.doesNotMatch(html, /--story-[\w-]+\s*:/);
+  assert.doesNotMatch(html, /<link\b|<script\s+src=|@import/i);
+});
+test('every page links back to the corpus index at the right depth for host and local identities', async t => {
+  for (const [identity, depth] of [['github.com/don-smith/myflow', 4], ['local/abc123', 3]]) {
+    const x = await setup(t, identity);
+    ok(await x.assemble(x.workstream));
+    const html = await readFile(join(x.story, 'workstreams/journaled.html'), 'utf8');
+    assert.match(html, new RegExp(`href="${'../'.repeat(depth + 1)}index.html"`));
+  }
+});
+test('run ledger appears only for repeated Verify runs or returns', async t => {
+  const x = await setup(t);
+  ok(await x.assemble({ ...x.workstream, key: 'legacy-only', title: 'Legacy', bottomLine: '<p><a href="../../workstreams/legacy-only/scope.md">scope</a></p>', sections: [{ question: 'What?', body: '<p><a href="../../workstreams/legacy-only/scope.md">scope</a></p>' }] }));
+  assert.doesNotMatch(await readFile(join(x.story, 'workstreams/legacy-only.html'), 'utf8'), /Run by run/);
+  ok(await x.assemble(x.workstream));
+  assert.match(await readFile(join(x.story, 'workstreams/journaled.html'), 'utf8'), /Run by run/);
+});
+test('status reports exactly the edited workstream page and the main page after one artifact changes', async t => {
+  const x = await setup(t);
+  for (const w of ['journaled', 'legacy-only', 'manifest-only']) {
+    const source = { ...x.workstream, key: w, title: w, bottomLine: `<p><a href="../../workstreams/${w}/${w === 'legacy-only' ? 'scope.md' : 'workstream.md'}">artifact</a></p>`, sections: [] };
+    ok(await x.assemble(source));
+  }
+  ok(await x.assemble(x.main));
+  assert.deepEqual(JSON.parse(x.run('status').stdout).stalePages, []);
+  assert.deepEqual(JSON.parse(x.run('status').stdout).missingWorkstreamPages, []);
+  const artifact = join(x.repository, 'workstreams/journaled/workstream.md');
+  await writeFile(artifact, `${await readFile(artifact, 'utf8')}\nChange.\n`);
+  assert.deepEqual(JSON.parse(x.run('status').stdout).stalePages, ['story/index.html', 'story/workstreams/journaled.html']);
+  assert.deepEqual(JSON.parse(x.run('status').stdout).missingWorkstreamPages, []);
+});
+test('status distinguishes never narrated and missing workstream pages', async t => {
+  const x = await setup(t);
+  assert.equal(JSON.parse(x.run('status').stdout).neverNarrated, true);
+  ok(await x.assemble(x.main));
+  const status = JSON.parse(x.run('status').stdout);
+  assert.equal(status.neverNarrated, false);
+  assert.deepEqual(status.missingWorkstreamPages, ['story/workstreams/journaled.html', 'story/workstreams/legacy-only.html', 'story/workstreams/manifest-only.html']);
+});
+test('a chapter updates the ledger and makes only the main page stale', async t => {
+  const x = await setup(t);
+  for (const w of ['journaled', 'legacy-only', 'manifest-only']) ok(await x.assemble({ ...x.workstream, key: w, sections: [] }));
+  ok(await x.assemble(x.main));
+  const chapter = { ...x.workstream, kind: 'chapter', key: '20261006T120000Z_turn', title: 'Turn', question: 'Why?', lens: 'friction-rework', asked: '2026-10-06', summary: 'A turn', sections: [] };
+  ok(await x.assemble(chapter));
+  assert.deepEqual(JSON.parse(x.run('status').stdout).stalePages, ['story/index.html']);
+  ok(await x.assemble(x.main));
+  const html = await readFile(join(x.story, 'index.html'), 'utf8');
+  assert.match(html, /chapters\/20261006T120000Z_turn\.html/);
+  assert.deepEqual(JSON.parse(x.run('status').stdout).stalePages, []);
+});
+test('a repository lens file adds a tab and makes the main page stale until narrated', async t => {
+  const x = await setup(t);
+  for (const w of ['journaled', 'legacy-only', 'manifest-only']) ok(await x.assemble({ ...x.workstream, key: w, sections: [] }));
+  ok(await x.assemble(x.main));
+  await mkdir(join(x.story, 'lenses'));
+  await writeFile(join(x.story, 'lenses/new-view.md'), '---\nname: new-view\ntitle: New view\n---\n');
+  const status = JSON.parse(x.run('status').stdout);
+  assert.deepEqual(status.missingLenses, ['new-view']);
+  assert.deepEqual(status.stalePages, ['story/index.html']);
+  ok(await x.assemble({ ...x.main, lenses: { ...x.main.lenses, 'new-view': '<p><a href="../workstreams/journaled/workstream.md">Evidence</a></p>' } }));
+  assert.match(await readFile(join(x.story, 'index.html'), 'utf8'), /id="lens-new-view"/);
+});
+test('Friction table shows ratings beside Verify runs and corrections', async t => {
+  const x = await setup(t);
+  ok(await x.assemble(x.main));
+  const html = await readFile(join(x.story, 'index.html'), 'utf8');
+  assert.match(html, /Friction &amp; rework/);
+  assert.match(html, /some-friction/);
+  assert.match(html, /Corrections/);
+  assert.match(html, /Verify runs/);
+});
+test('index lists each narrated repository and tells no story', async t => {
+  const x = await setup(t);
+  ok(await x.assemble(x.main));
+  // Same store root, separate narrated identity.
+  const second = join(x.root, 'repositories/local/abcdef/story');
+  await mkdir(second, { recursive: true });
+  await cp(join(x.story, 'state.json'), join(second, 'state.json'));
+  await cp(join(x.story, 'index.html'), join(second, 'index.html'));
+  ok(spawnSync(process.execPath, [cli, 'index', '--store-root', x.root], { encoding: 'utf8' }));
+  const html = await readFile(join(x.root, 'repositories/index.html'), 'utf8');
+  assert.match(html, /github.com\/don-smith\/myflow/);
+  assert.match(html, /local\/abcdef/);
+  assert.doesNotMatch(html, /Verify runs|Friction &amp; rework|journaled/);
+  assert.match(html, /href="github.com\/don-smith\/myflow\/story\/index.html"/);
+});

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "myflow-story-page/v1",
+  "kind": "main",
+  "key": "main",
+  "title": "A repository",
+  "lenses": {
+    "investment-priority": "<p>View <a href=\"../workstreams/journaled/workstream.md\">journaled</a>.</p>",
+    "friction-rework": "<p>View <a href=\"../workstreams/journaled/workstream.md\">journaled</a>.</p>",
+    "decisions-reversals": "<p>View <a href=\"../workstreams/journaled/workstream.md\">journaled</a>.</p>"
+  }
+}
