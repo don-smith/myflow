@@ -17,7 +17,7 @@ Produce cited HTML stories from MyFlow artifacts. The CLI extracts facts, valida
 
 ## Narrative rules
 
-- Cite every factual claim with a relative link to at least one existing supporting artifact; each narrative section needs a citation. Cite both sides when the record disagrees. Never resolve a conflict silently.
+- Cite every factual claim with a relative link to at least one synced Markdown artifact under the narrated repository; raw observations, JSONL and store configuration are not narrative citations. If only a journal supports an exact claim, narrow the prose to what a Markdown record actually supports; each narrative section needs a citation. Cite both sides when the record disagrees. Never resolve a conflict silently.
 - Compare every summary count you quote against the facts and cite both sides of a mismatch. Prefer journal and frontmatter tiers over prose, and retain the source's uncertainty. An open choice is not a reversal until the record shows one.
 - Write in plain, global English. Distinguish evidence, interpretation, and missing evidence. Feedback ratings are context, not a verdict; show them beside returns, corrections, Verify outcomes, and gaps in the Friction lens.
 - Keep narrative within the page-source schema and allowed tags. Never insert external resources or styling into a page source. Story pages quote artifacts into the same private remote as the underlying record; review sensitive detail before syncing.

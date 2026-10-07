@@ -125,3 +125,15 @@ test('CLI rejects malformed usage without writing facts', () => {
   assert.equal(run.status, 2);
   assert.equal(run.stdout, '');
 });
+test('return episodes count openings while preserving transition events and feedback source counts', async t => {
+  const root = await corpus(t);
+  const path = join(root, 'workstreams/journaled/lifecycle/events.jsonl');
+  await writeFile(path, `${await readFile(path, 'utf8')}{"schemaVersion":"myflow-lifecycle/v3","kind":"return.routed","episodeId":"ep-1","occurredAt":"2026-10-02T12:05:00Z"}\n{"schemaVersion":"myflow-lifecycle/v3","kind":"action.observed","episodeId":"ep-1","occurredAt":"2026-10-02T12:06:00Z"}\n{"schemaVersion":"myflow-lifecycle/v3","kind":"return.opened","episodeId":"ep-2","occurredAt":"2026-10-02T12:07:00Z"}\n{"schemaVersion":"myflow-lifecycle/v3","kind":"artifact.accepted","occurredAt":"2026-10-09T12:07:00Z"}\n`);
+  const [data] = facts(root);
+  const w = data.workstreams.find(w => w.id === 'journaled');
+  assert.equal(w.returnEpisodeCount, 2);
+  assert.equal(w.returns.length, 3);
+  assert.equal(data.readThrough.value, '2026-10-09T12:07:00.000Z');
+  assert.ok(w.feedback.counts.some(c => c.tier === 'observation'));
+  assert.ok(w.feedback.counts.some(c => c.tier === 'journal'));
+});

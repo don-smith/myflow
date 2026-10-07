@@ -79,7 +79,7 @@ async function journal(root, id) {
   for (const [index, row] of lines(text).entries()) {
     try {
       const event = JSON.parse(row);
-      if (!/^myflow-lifecycle\/v[123]$/.test(event.schemaVersion) || !event.kind || !(EVENT_KINDS.has(event.kind) || /^(return|correction)\./.test(event.kind) || event.kind === 'action.observed')) continue;
+      if (!/^myflow-lifecycle\/v[123]$/.test(event.schemaVersion) || !event.kind) continue;
       const at = fact(iso(event.occurredAt), 'journal', path, index + 1);
       if (at) result.push({ ...event, at, path, line: index + 1 });
     } catch { /* Tolerate truncated and malformed rows. */ }
@@ -214,8 +214,10 @@ async function workstream(root, id) {
   const lastStage = [...events].reverse().find(e => e.kind === 'stage.entered');
   if (stage && lastStage?.canonicalStage && stage.value !== lastStage.canonicalStage) conflicts.push({ kind: 'manifest-journal-stage', sides: [stage, fact(lastStage.canonicalStage, 'journal', journalPath, lastStage.line)] });
   if (stage && body?.value && stage.value !== body.value) conflicts.push({ kind: 'manifest-body-stage', sides: [stage, body] });
+  const journalReadThrough = events.map(e => e.at).sort((a, b) => a.value.localeCompare(b.value)).at(-1) ?? null;
   const changes = events.filter(e => /^(return|correction)\./.test(e.kind) || e.kind === 'action.observed').map(e => ({ kind: e.kind, episodeId: e.episodeId ?? null, finding: e.actualFinding ?? null, timestamp: e.at, tier: 'journal', path: e.path, line: e.line }));
-  const data = { id, title: meta.title ? fact(meta.title.value, 'frontmatter', manifestPath, meta.title.line) : manifest ? fact(lines(manifest).find(row => row.startsWith('# '))?.slice(2) ?? id, 'prose', manifestPath) : fact(id, 'filename', `workstreams/${id}`), generation, stage, timeline, verifyRuns, returns: changes.filter(e => e.kind.startsWith('return.') || e.kind === 'action.observed'), corrections: changes.filter(e => e.kind.startsWith('correction.')), feedback: await feedback(root, id), close: { artifacts: artifacts.filter(a => a.path.startsWith(`workstreams/${id}/close/`)).map(a => a.path), event: events.find(e => e.kind === 'workstream.closed')?.at ?? null }, artifacts, conflicts };
+  const returnEpisodeCount = new Set(changes.filter(e => e.kind.startsWith('return.') && e.episodeId).map(e => e.episodeId)).size;
+  const data = { id, journalReadThrough, returnEpisodeCount, title: meta.title ? fact(meta.title.value, 'frontmatter', manifestPath, meta.title.line) : manifest ? fact(lines(manifest).find(row => row.startsWith('# '))?.slice(2) ?? id, 'prose', manifestPath) : fact(id, 'filename', `workstreams/${id}`), generation, stage, timeline, verifyRuns, returns: changes.filter(e => e.kind.startsWith('return.') || e.kind === 'action.observed'), corrections: changes.filter(e => e.kind.startsWith('correction.')), feedback: await feedback(root, id), close: { artifacts: artifacts.filter(a => a.path.startsWith(`workstreams/${id}/close/`)).map(a => a.path), event: events.find(e => e.kind === 'workstream.closed')?.at ?? null }, artifacts, conflicts };
   return { ...data, digest: digest(data) };
 }
 export async function extractFacts(root) {
@@ -235,7 +237,7 @@ export async function extractFacts(root) {
     // Unreadable entries cannot contribute facts.
     for (let i = group.length - 1; i >= 0; i--) if (!group[i].sha256) group.splice(i, 1);
   }
-  const timestamps = [...workstreams.flatMap(w => [...w.timeline.map(x => x.timestamp), ...w.verifyRuns.map(x => x.timestamp), ...w.artifacts.map(x => x.timestamp), ...w.feedback.entries.map(x => x.timestamp)]), ...legacyArtifacts.map(x => x.timestamp), ...onboarding.map(x => x.timestamp)].filter(x => x?.value).sort((a, b) => a.value.localeCompare(b.value));
+  const timestamps = [...workstreams.flatMap(w => [...w.timeline.map(x => x.timestamp), ...w.verifyRuns.map(x => x.timestamp), ...w.artifacts.map(x => x.timestamp), w.journalReadThrough, ...w.feedback.entries.map(x => x.timestamp)]), ...legacyArtifacts.map(x => x.timestamp), ...onboarding.map(x => x.timestamp)].filter(x => x?.value).sort((a, b) => a.value.localeCompare(b.value));
   const dated = workstreams.map(w => ({ id: w.id, date: [...w.artifacts.map(a => a.timestamp?.value), ...w.timeline.map(x => x.timestamp?.value)].filter(Boolean).sort()[0] })).filter(x => x.date).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   const eras = [];
   for (const item of dated) {

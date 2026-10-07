@@ -57,6 +57,7 @@ test('assembled pages inline CSS, load no external resource, and declare no --st
   const html = await readFile(join(x.story, 'workstreams/journaled.html'), 'utf8');
   assert.match(html, /<style>/);
   assert.match(html, /var\(--story-background,/);
+  assert.match(html, /\.briefing, \.chapter \{ max-width: var\(--measure\)/);
   assert.doesNotMatch(html, /--story-[\w-]+\s*:/);
   assert.doesNotMatch(html, /<link\b|<script\s+src=|@import/i);
 });
@@ -142,6 +143,55 @@ test('index lists each narrated repository and tells no story', async t => {
   const html = await readFile(join(x.root, 'repositories/index.html'), 'utf8');
   assert.match(html, /github.com\/don-smith\/myflow/);
   assert.match(html, /local\/abcdef/);
-  assert.doesNotMatch(html, /Verify runs|Friction &amp; rework|journaled/);
+  assert.doesNotMatch(html, /Verify runs|Friction &amp; rework|journaled|A repository/);
   assert.match(html, /href="github.com\/don-smith\/myflow\/story\/index.html"/);
+});
+test('narrative citations require synced repository Markdown, not store config, observations or JSONL', async t => {
+  const x = await setup(t);
+  await mkdir(join(x.root, 'config'), { recursive: true });
+  await writeFile(join(x.root, 'config/private.md'), 'private');
+  await mkdir(join(x.repository, 'observations'), { recursive: true });
+  await writeFile(join(x.repository, 'observations/private.md'), 'private');
+  for (const href of ['../../../../config/private.md', '../../observations/private.md', '../../workstreams/journaled/lifecycle/events.jsonl', '../../workstreams/journaled/workstream.md']) {
+    const result = await x.assemble({ ...x.workstream, bottomLine: `<p><a href="${href}">record</a></p>` });
+    if (href.endsWith('/workstream.md')) ok(result); else assert.notEqual(result.status, 0, href);
+  }
+});
+test('repository evidence and effective lens edits stale only main', async t => {
+  const x = await setup(t);
+  for (const w of ['journaled', 'legacy-only', 'manifest-only']) ok(await x.assemble({ ...x.workstream, key: w, sections: [] }));
+  ok(await x.assemble(x.main));
+  for (const file of ['legacy-artifacts/reports/report-2026-09-20.md', 'onboarding/runs/2026-09-21_run.md']) {
+    const path = join(x.repository, file);
+    await writeFile(path, `${await readFile(path, 'utf8')}\nUpdated.\n`);
+    assert.deepEqual(JSON.parse(x.run('status').stdout).stalePages, ['story/index.html']);
+    ok(await x.assemble(x.main));
+  }
+  await mkdir(join(x.story, 'lenses'));
+  const lens = join(x.story, 'lenses/friction-rework.md');
+  await writeFile(lens, '# Override\n');
+  assert.deepEqual(JSON.parse(x.run('status').stdout).stalePages, ['story/index.html']);
+  ok(await x.assemble(x.main));
+  await writeFile(lens, '# Revised override\n');
+  assert.deepEqual(JSON.parse(x.run('status').stdout).stalePages, ['story/index.html']);
+  ok(await x.assemble(x.main));
+  assert.deepEqual(JSON.parse(x.run('status').stdout).stalePages, []);
+});
+test('Friction ratings link synced feedback and label local observations', async t => {
+  const x = await setup(t);
+  ok(await x.assemble(x.main));
+  const html = await readFile(join(x.story, 'index.html'), 'utf8');
+  assert.match(html, /some-friction 1.*unavailable remotely/);
+  assert.match(html, /smooth 1.*href="\.\.\/workstreams\/journaled\/feedback\/events.jsonl"/);
+});
+test('ordinary chapter assembly cannot replace an existing or completed-workstream chapter; repair refuses unauthorized and repeat', async t => {
+  const x = await setup(t);
+  const chapter = { ...x.workstream, kind: 'chapter', key: '20261006T231701Z_september-pressure', question: 'Why?', lens: 'friction-rework', asked: '2026-10-06', summary: 'A navigation label' };
+  ok(await x.assemble(chapter));
+  assert.notEqual((await x.assemble(chapter)).status, 0);
+  const repair = resolve('skills/story/scripts/repair-current-chapters.mjs');
+  assert.notEqual(spawnSync(process.execPath, [repair, x.src, x.repository, x.root], { encoding: 'utf8' }).status, 0);
+  const state = JSON.parse(await readFile(join(x.story, 'state.json'), 'utf8'));
+  assert.equal(state.chapters.filter(c => c.key === chapter.key).length, 1);
+  assert.notEqual(spawnSync(process.execPath, [repair, x.src, x.repository.replace('myflow', 'other'), x.root], { encoding: 'utf8' }).status, 0);
 });

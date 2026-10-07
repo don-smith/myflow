@@ -47,7 +47,8 @@ export const STORE_GITIGNORE = `# MyFlow artifact store: ignore everything, then
 const STORE_README = `# MyFlow artifact store
 
 Managed by \`myflow artifacts\`. Workstream artifacts, repository maps,
-onboarding records, and legacy artifacts are synced. Machine
+onboarding records, legacy artifacts, repository story folders, and the
+corpus index at \`repositories/index.html\` are synced. Machine
 configuration (\`config/\`) and raw observations stay on this machine.
 
 Keep any remote for this store private: artifacts can contain code excerpts
