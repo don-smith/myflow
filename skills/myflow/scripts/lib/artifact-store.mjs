@@ -501,12 +501,24 @@ async function missingRemoteChapters(home, env, base, targets) {
       const chapter = path.slice(target.length + 1).match(/^chapters\/([^/]+)\.html$/)?.[1];
       if (!chapter) continue;
       for (const chapterPath of [path, `${target}/src/${chapter}.json`].filter(candidate => paths.has(candidate))) {
-        try {
-          if ((await lstat(join(home, chapterPath))).isFile()) continue;
-        } catch (error) {
-          if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+        let current = home;
+        let regular = true;
+        const components = chapterPath.split("/");
+        for (const [index, component] of components.entries()) {
+          current = join(current, component);
+          try {
+            const stats = await lstat(current);
+            if (index === components.length - 1 ? !stats.isFile() : !stats.isDirectory()) {
+              regular = false;
+              break;
+            }
+          } catch (error) {
+            if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+            regular = false;
+            break;
+          }
         }
-        missing.push(chapterPath);
+        if (!regular) missing.push(chapterPath);
       }
     }
   }
