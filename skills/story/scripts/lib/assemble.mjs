@@ -1,7 +1,5 @@
-import { readFile, writeFile, mkdir, readdir, realpath } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, readdir, realpath, lstat } from 'node:fs/promises';
 import { join, resolve, relative, dirname, sep } from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { sha256 } from './digest.mjs';
 import { fileURLToPath } from 'node:url';
 import { extractFacts } from './facts.mjs';
 import { stable, digest } from './digest.mjs';
@@ -54,6 +52,13 @@ async function narrative(html, output, store, label) {
       const repositoryRelative = relative(repository, target).split(sep).join('/');
       if (!/^(?:workstreams|onboarding|legacy-artifacts)\/[^?#]+\.md$/.test(repositoryRelative) || repositoryRelative.split('/').some(part => part === '..' || part === '.' || part.startsWith('.'))) throw new Error(`Unsynced or non-Markdown citation: ${href}`);
       if (!inside(store, target) || !await exists(target) || !inside(await realpath(repository), await realpath(target))) throw new Error(`Missing or unsafe citation target: ${href}`);
+      let current = store;
+      const segments = relative(store, target).split(sep);
+      for (const [index, segment] of segments.entries()) {
+        current = join(current, segment);
+        const entry = await lstat(current);
+        if (entry.isSymbolicLink() || (index === segments.length - 1 ? !entry.isFile() : !entry.isDirectory())) throw new Error(`Unsyncable citation target: ${href}`);
+      }
       citations++;
     }
   }
@@ -76,32 +81,7 @@ function blocks(source) {
   }
   return result;
 }
-// One-time originating-workstream migration. Historical store commit retains the old bytes.
-const pilotChapterHashes = {
-  '20261006T231701Z_september-pressure': { source: '02e54138f21626c90a2bd552fc8fd4ce4df03b99a2518aa5d41427518cf5fba1', html: '0298e468212cf995f39bce7c101c519a9d5e656167471715c807d3ba8a3a644e' },
-  '20261006T231702Z_october-recorder': { source: '204158216727a76dd4947cd73d60f02cba68ab9acce8bea13ab86923e9fac425', html: 'd565181168cfcc318de77f007cdc2806eed80483c3b8099d158cec3e337be602' }
-};
-const pilotHistory = '1f098203a6b58c6a2c7af90735640ee5a12c9686';
-const repairAuthorization = Symbol('originating-workstream-chapter-repair');
-export async function repairCurrentChapter(src, repository, store) {
-  const source = JSON.parse(await readFile(src, 'utf8'));
-  const hashes = pilotChapterHashes[source.key];
-  const identity = relative(join(store, 'repositories'), repository).split(sep).join('/');
-  if (identity !== 'github.com/don-smith/myflow' || source.kind !== 'chapter' || !hashes) throw new Error('Chapter is not in the authorized originating-workstream repair');
-  const story = join(repository, 'story');
-  const output = destination(source, story);
-  const copy = join(story, 'src', `${source.key}.json`);
-  if (sha256(await readFile(output)) !== hashes.html || sha256(await readFile(copy)) !== hashes.source) throw new Error('Original chapter hashes differ or repair already applied');
-  for (const [path, hash] of [[output, hashes.html], [copy, hashes.source]]) {
-    const historicalPath = relative(store, path).split(sep).join('/');
-    const previous = execFileSync('git', ['-C', store, 'show', `${pilotHistory}:${historicalPath}`]);
-    if (sha256(previous) !== hash) throw new Error('Published original not present in remote history');
-  }
-  const state = await loadState(story);
-  if (state?.chapters?.filter(chapter => chapter.key === source.key).length !== 1) throw new Error('Repair requires exactly one existing ledger entry');
-  return assemble(src, repository, store, repairAuthorization);
-}
-export async function assemble(src, repository, store, authorization = null) {
+export async function assemble(src, repository, store) {
   const story = join(repository, 'story');
   if (!inside(join(store, 'repositories'), repository)) throw new Error('Repository must be under store repositories');
   const source = JSON.parse(await readFile(src, 'utf8'));
@@ -111,7 +91,7 @@ export async function assemble(src, repository, store, authorization = null) {
   const sourceCopy = join(story, 'src', `${source.key}.json`);
   if (source.kind === 'chapter') {
     if (!source.question || !source.lens || !/^\d{4}-\d{2}-\d{2}$/.test(source.asked) || new Date(`${source.asked}T00:00:00Z`).toISOString().slice(0, 10) !== source.asked || !source.summary || source.summary.includes('\n')) throw new Error('Chapter needs question, lens, asked date, and one-line summary');
-    if (authorization !== repairAuthorization && (await exists(output) || await exists(sourceCopy))) throw new Error(`Chapter already exists: ${source.key}`);
+    if (await exists(output) || await exists(sourceCopy)) throw new Error(`Chapter already exists: ${source.key}`);
   }
   const facts = await extractFacts(repository);
   const lensDigests = await lensInputs(story);
@@ -127,7 +107,6 @@ export async function assemble(src, repository, store, authorization = null) {
   }
   // Validate every narrative block and chapter immutability before any output or state write.
   for (const [label, html] of blocks(source)) await narrative(html, output, store, label);
-  if (authorization === repairAuthorization) state.chapters = state.chapters.filter(chapter => chapter.key !== source.key);
   if (source.kind === 'chapter') state.chapters.push({ key: source.key, path: `story/chapters/${source.key}.html`, question: source.question, lens: source.lens, asked: source.asked, summary: source.summary, readThrough: facts.readThrough?.value ?? null });
   state.chapters.sort((a, b) => a.key.localeCompare(b.key));
   state.eras = source.kind === 'main' && source.eras ? source.eras : state.eras?.length ? state.eras : facts.eras;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, mkdir, readFile, writeFile, rm, stat } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, readFile, writeFile, rm, stat, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -157,6 +157,18 @@ test('narrative citations require synced repository Markdown, not store config, 
     if (href.endsWith('/workstream.md')) ok(result); else assert.notEqual(result.status, 0, href);
   }
 });
+test('symlinked Markdown evidence or an ancestor is not a syncable citation', async t => {
+  const x = await setup(t);
+  const workstreams = join(x.repository, 'workstreams');
+  await symlink('journaled/workstream.md', join(workstreams, 'linked.md'));
+  await symlink('journaled', join(workstreams, 'linked-directory'));
+  for (const href of ['../../workstreams/linked.md', '../../workstreams/linked-directory/workstream.md']) {
+    const result = await x.assemble({ ...x.workstream, bottomLine: `<p><a href="${href}">evidence</a></p>` });
+    assert.notEqual(result.status, 0, href);
+    await assert.rejects(stat(join(x.story, 'state.json')));
+  }
+  ok(await x.assemble(x.workstream));
+});
 test('repository evidence and effective lens edits stale only main', async t => {
   const x = await setup(t);
   for (const w of ['journaled', 'legacy-only', 'manifest-only']) ok(await x.assemble({ ...x.workstream, key: w, sections: [] }));
@@ -184,7 +196,7 @@ test('Friction ratings link synced feedback and label local observations', async
   assert.match(html, /some-friction 1.*unavailable remotely/);
   assert.match(html, /smooth 1.*href="\.\.\/workstreams\/journaled\/feedback\/events.jsonl"/);
 });
-test('ordinary chapter assembly cannot replace an existing or completed-workstream chapter; repair refuses unauthorized and repeat', async t => {
+test('ordinary chapter assembly cannot replace an existing or completed-workstream chapter; retired repair cannot authorize overwrite', async t => {
   const x = await setup(t);
   const chapter = { ...x.workstream, kind: 'chapter', key: '20261006T231701Z_september-pressure', question: 'Why?', lens: 'friction-rework', asked: '2026-10-06', summary: 'A navigation label' };
   ok(await x.assemble(chapter));
@@ -194,4 +206,19 @@ test('ordinary chapter assembly cannot replace an existing or completed-workstre
   const state = JSON.parse(await readFile(join(x.story, 'state.json'), 'utf8'));
   assert.equal(state.chapters.filter(c => c.key === chapter.key).length, 1);
   assert.notEqual(spawnSync(process.execPath, [repair, x.src, x.repository.replace('myflow', 'other'), x.root], { encoding: 'utf8' }).status, 0);
+});
+test('a stale original local chapter cannot replay a retired migration after remote correction', async t => {
+  const x = await setup(t);
+  const chapter = { ...x.workstream, kind: 'chapter', key: '20261006T231701Z_september-pressure', question: 'Why?', lens: 'friction-rework', asked: '2026-10-06', summary: 'A navigation label' };
+  ok(await x.assemble(chapter));
+  const before = await readFile(join(x.story, 'chapters', `${chapter.key}.html`));
+  const remote = join(x.root, 'remote-corrected');
+  await mkdir(remote);
+  await writeFile(join(remote, `${chapter.key}.html`), 'remote corrected chapter');
+  const repair = resolve('skills/story/scripts/repair-current-chapters.mjs');
+  await assert.rejects(stat(repair), { code: 'ENOENT' });
+  assert.notEqual(spawnSync(process.execPath, [repair, x.src, x.repository, x.root], { encoding: 'utf8' }).status, 0);
+  assert.notEqual((await x.assemble(chapter)).status, 0);
+  assert.deepEqual(await readFile(join(x.story, 'chapters', `${chapter.key}.html`)), before);
+  assert.equal(await readFile(join(remote, `${chapter.key}.html`), 'utf8'), 'remote corrected chapter');
 });

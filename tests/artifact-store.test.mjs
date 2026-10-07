@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile as execFileCallback } from "node:child_process";
-import { chmod, cp, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -123,6 +123,24 @@ test("init includes existing story paths and corpus index but not prototype path
   assert.equal(files.some((path) => path.includes("story-PROTOTYPE/")), false);
 });
 
+test("regular Markdown citation target syncs and pull restores its URL; symlink URL is skipped", async () => {
+  const context = await fixture();
+  await init({ cwd: context.repo, env: context.env, location: "home", remote: context.remotePath });
+  const evidence = await context.writeWorkstreamFile("pilot", "verify/report.md", "verdict: pass\n");
+  await symlink("report.md", join(evidence, "..", "shortcut.md"));
+  const result = await runCli(context, "sync", "--path", `${prefix}/pilot`);
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.ok(result.results[0].warnings.some(w => w.includes('shortcut.md')));
+  const files = await context.remoteFiles();
+  assert.ok(files.includes(`${prefix}/pilot/verify/report.md`));
+  assert.equal(files.includes(`${prefix}/pilot/verify/shortcut.md`), false);
+  const otherHome = join(context.root, "other-home");
+  await init({ cwd: context.repo, env: { ...context.env, MYFLOW_HOME: otherHome }, location: "home", remote: context.remotePath });
+  await rm(join(otherHome, `${prefix}/pilot/verify/report.md`));
+  const pulled = await pull({ cwd: context.repo, env: { ...context.env, MYFLOW_HOME: otherHome } });
+  assert.ok(pulled.restored.includes(`${prefix}/pilot/verify/report.md`));
+  assert.equal(await readFile(join(otherHome, `${prefix}/pilot/verify/report.md`), 'utf8'), 'verdict: pass\n');
+});
 test("story folder and corpus index sync by path and pull restores them", async () => {
   const context = await fixture();
   await init({ cwd: context.repo, env: context.env, location: "home", remote: context.remotePath });
