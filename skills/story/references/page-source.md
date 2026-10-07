@@ -1,6 +1,6 @@
 # Page-source contract
 
-`story assemble` reads a JSON source (`myflow-story-page/v1`), validates narrative before writing, renders facts-derived components and copies the source into `story/src/<key>.json`. Facts are recomputed, not stored. Use `story status` to find pages needing revision. Assemble chapters before the main page so the ledger includes them; an existing chapter source or output cannot be overwritten by ordinary assembly. The one-time originating-workstream migration has been retired after the authorized pilot repairs; ordinary chapter assembly remains write-once.
+`story assemble` reads a JSON source (`myflow-story-page/v1`), validates narrative before writing, renders facts-derived components and copies the source into `story/src/<key>.json`. Facts are recomputed, not stored. Use `story status` to find pages needing revision. Assemble chapters before the main page so the ledger includes them; an existing chapter source or output cannot be overwritten by ordinary assembly. The one-time originating-workstream migration has been retired after the authorized pilot repairs; ordinary chapter assembly remains write-once. This is an accidental agent-overwrite guard, not a promise that existing published chapters cannot be edited.
 
 | Field | Main | Workstream | Chapter |
 |---|---|---|---|
@@ -29,5 +29,7 @@ Example workstream source (replace the ID, title and claims with the actual reco
   ]
 }
 ```
+
+For an intentional revision (including an older workstream's chapter), first pull, compare local source and HTML with the remote: pull restores missing files but does not overwrite existing local files, and edits to existing remote files use last-push-wins. Review the changed claims and Markdown evidence, search inbound links across the story to the chapter and its headings/anchors, retain or update those anchors and navigation, then check all affected links after rendering. Ordinary assemble cannot overwrite: use a one-off checked migration that verifies the current source/HTML, removes only the intended local pair and its one ledger entry, assembles the revised source, and checks the resulting pair and unique ledger entry before sync. Git history in the private artifact store retains published versions. For intentional supersession/removal, update the main ledger and all incoming links, validate remaining Markdown citations and links, then remove the local pair and sync **only** the updated main/ledger paths and the two exact chapter paths with `artifacts sync --path`; a whole-story sync deliberately refuses a missing remote chapter. Do not use path-scoped deletion to work around an unreconciled stale home.
 
 For a chapter, add `question`, `lens`, `asked`, and `summary`, and choose a unique timestamped key. For a main page, use `kind: "main"`, `key: "main"`, and three named panels (`investment-priority`, `friction-rework`, `decisions-reversals`), plus panels for any repository lenses. A repository file under `story/lenses/<name>.md` with `name`, `title`, and the same four sections as a shipped lens adds or overrides that panel without code changes.

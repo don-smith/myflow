@@ -122,6 +122,33 @@ test('a repository lens file adds a tab and makes the main page stale until narr
   ok(await x.assemble({ ...x.main, lenses: { ...x.main.lenses, 'new-view': '<p><a href="../workstreams/journaled/workstream.md">Evidence</a></p>' } }));
   assert.match(await readFile(join(x.story, 'index.html'), 'utf8'), /id="lens-new-view"/);
 });
+test('Friction shows linked stage attempts distinct from Verify runs and labels missing journals', async t => {
+  const x = await setup(t);
+  const journal = join(x.repository, 'workstreams/journaled/lifecycle/events.jsonl');
+  await writeFile(journal, [
+    { schemaVersion: 'myflow-lifecycle/v1', kind: 'stage.entered', canonicalStage: 'Implement', attemptOrdinal: 1, occurredAt: '2026-10-01T12:00:00Z' },
+    { schemaVersion: 'myflow-lifecycle/v1', kind: 'stage.entered', canonicalStage: 'Implement', attemptOrdinal: 2, occurredAt: '2026-10-02T12:00:00Z' },
+    { schemaVersion: 'myflow-lifecycle/v1', kind: 'verification.completed', verificationStatus: 'passed', occurredAt: '2026-10-03T12:00:00Z' },
+  ].map(event => JSON.stringify(event)).join('\n') + '\n');
+  for (const w of ['journaled', 'legacy-only', 'manifest-only']) ok(await x.assemble({ ...x.workstream, key: w, sections: [] }));
+  ok(await x.assemble({ ...x.workstream, kind: 'chapter', key: '20261006T120000Z_attempts', title: 'Attempts', question: 'Why?', lens: 'friction-rework', asked: '2026-10-06', summary: 'Attempts', sections: [] }));
+  ok(await x.assemble(x.main));
+  ok(spawnSync(process.execPath, [cli, 'index', '--store-root', x.root], { encoding: 'utf8' }));
+  const html = await readFile(join(x.story, 'index.html'), 'utf8');
+  assert.match(html, /<th>Verify runs<\/th><th>Attempts<\/th><th>Returns<\/th>.*<th>Feedback ratings<\/th>/);
+  const row = html.match(/<tr><th><a[^>]*>Journal example<\/a><\/th>(.*?)<\/tr>/)?.[1];
+  assert.ok(row);
+  assert.equal((row.match(/class="chip pass"/g) ?? []).length, 1, 'one Verify run');
+  assert.match(row, /Implement 1.*Implement 2/);
+  const attemptsCell = row.match(/<td>(.*?)<\/td><td>(.*?)<\/td>/)?.[2];
+  assert.equal((attemptsCell?.match(/href="\.\.\/workstreams\/journaled\/lifecycle\/events\.jsonl"/g) ?? []).length, 2, 'each attempt links journal evidence');
+  assert.match(html, /<th><a[^>]*>Manifest example<\/a><\/th>.*?attempts unavailable \(no journal\)/);
+  assert.match(html, /<th><a[^>]*>legacy-only<\/a><\/th>.*?attempts unavailable \(no journal\)/);
+  for (const href of html.matchAll(/href="([^"#]+)"/g)) {
+    if (/^[a-z]+:/i.test(href[1])) continue;
+    await stat(resolve(x.story, href[1]));
+  }
+});
 test('Friction table shows ratings beside Verify runs and corrections', async t => {
   const x = await setup(t);
   ok(await x.assemble(x.main));

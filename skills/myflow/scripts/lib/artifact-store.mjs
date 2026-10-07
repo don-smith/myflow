@@ -488,6 +488,31 @@ async function updateLocal(home, env, commit, { url, targets = [], force = false
 
 const sleep = (milliseconds) => new Promise((resolvePromise) => setTimeout(resolvePromise, milliseconds));
 
+// Only whole-story replacement needs this guard. Exact chapter paths remain an
+// explicit deletion route; ordinary existing files retain last-push-wins edits.
+async function missingRemoteChapters(home, env, base, targets) {
+  if (!base) return [];
+  const storyTargets = targets.filter(target => /^repositories\/(?:local\/[^/]+|[^/]+\/[^/]+\/[^/]+)\/story$/.test(target));
+  const missing = [];
+  for (const target of storyTargets) {
+    const tree = await storeGit(home, env, ["ls-tree", "-r", "--name-only", base, "--", `:(literal)${target}`]);
+    const paths = new Set(tree.stdout.split("\n").filter(Boolean));
+    for (const path of paths) {
+      const chapter = path.slice(target.length + 1).match(/^chapters\/([^/]+)\.html$/)?.[1];
+      if (!chapter) continue;
+      for (const chapterPath of [path, `${target}/src/${chapter}.json`].filter(candidate => paths.has(candidate))) {
+        try {
+          if ((await lstat(join(home, chapterPath))).isFile()) continue;
+        } catch (error) {
+          if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+        }
+        missing.push(chapterPath);
+      }
+    }
+  }
+  return missing;
+}
+
 async function syncTargets(home, env, { label, targets, force = false }) {
   const url = await remoteUrl(home, env);
   const commitEnv = await commitEnvironment(home, env);
@@ -497,6 +522,8 @@ async function syncTargets(home, env, { label, targets, force = false }) {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     const localMain = await revParse(home, env, "refs/heads/main");
     const base = url ? (await fetchRemoteHead(home, env, url)) ?? localMain : localMain;
+    const missing = await missingRemoteChapters(home, env, base, targets);
+    if (missing.length) throw storeError(`remote chapters missing locally: ${missing.join(", ")}; pull and reconcile before whole-story sync`, "MISSING_REMOTE_CHAPTERS");
     const tree = await buildTree(home, env, { base, targets, warnings: attempt === 1 ? warnings : [] });
     const baseTree = base ? await revParse(home, env, `${base}^{tree}`) : EMPTY_TREE;
 
