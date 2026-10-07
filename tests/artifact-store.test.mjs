@@ -235,6 +235,42 @@ test("symlinked story ancestors cannot hide remote chapters during whole-story s
   }
 });
 
+test("broad chapter and source subtree sync refuses remote-only chapters before replacing either subtree", async () => {
+  for (const subtree of ["chapters", "src"]) {
+    const context = await fixture();
+    await init({ cwd: context.repo, env: context.env, location: "home", remote: context.remotePath });
+    const story = join(context.home, storyPrefix);
+    for (const [path, value] of [["chapters/old.html", "old chapter\n"], ["src/old.json", "old source\n"]]) {
+      await mkdir(join(story, path, ".."), { recursive: true });
+      await writeFile(join(story, path), value);
+    }
+    assert.equal((await sync({ cwd: context.repo, env: context.env, paths: [storyPrefix] })).ok, true);
+
+    const otherEnv = { ...context.env, MYFLOW_HOME: join(context.root, "other-home") };
+    await init({ cwd: context.repo, env: otherEnv, location: "home", remote: context.remotePath });
+    const otherStory = join(otherEnv.MYFLOW_HOME, storyPrefix);
+    for (const [path, value] of [["chapters/new.html", "new chapter\n"], ["src/new.json", "new source\n"]]) {
+      await writeFile(join(otherStory, path), value);
+    }
+    assert.equal((await sync({ cwd: context.repo, env: otherEnv, paths: [storyPrefix] })).ok, true);
+
+    await rm(join(story, subtree), { recursive: true });
+    const remoteBefore = await git(context.root, context.env, "--git-dir", context.remotePath, "rev-parse", "main");
+    const before = await Promise.all(["chapters/old.html", "src/old.json", "chapters/new.html", "src/new.json"]
+      .map(path => git(context.root, context.env, "--git-dir", context.remotePath, "show", `main:${storyPrefix}/${path}`)));
+    const refused = await sync({ cwd: context.repo, env: context.env, paths: [`${storyPrefix}/${subtree}`] });
+    assert.equal(refused.ok, false, `${subtree}: ${JSON.stringify(refused)}`);
+    assert.match(refused.results[0].error, /pull.*reconcile/i);
+    for (const name of ["old", "new"]) {
+      assert.ok(refused.results[0].error.includes(`${storyPrefix}/${subtree}/${name}.${subtree === "src" ? "json" : "html"}`), refused.results[0].error);
+    }
+    assert.equal(await git(context.root, context.env, "--git-dir", context.remotePath, "rev-parse", "main"), remoteBefore);
+    const after = await Promise.all(["chapters/old.html", "src/old.json", "chapters/new.html", "src/new.json"]
+      .map(path => git(context.root, context.env, "--git-dir", context.remotePath, "show", `main:${storyPrefix}/${path}`)));
+    assert.deepEqual(after, before);
+  }
+});
+
 test("whole-story sync refuses remote-only chapter paths without mutating remote; pull restores them; exact-path deletion remains possible", async () => {
   const context = await fixture();
   await init({ cwd: context.repo, env: context.env, location: "home", remote: context.remotePath });

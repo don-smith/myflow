@@ -488,41 +488,48 @@ async function updateLocal(home, env, commit, { url, targets = [], force = false
 
 const sleep = (milliseconds) => new Promise((resolvePromise) => setTimeout(resolvePromise, milliseconds));
 
-// Only whole-story replacement needs this guard. Exact chapter paths remain an
-// explicit deletion route; ordinary existing files retain last-push-wins edits.
+// Broad story replacement must not erase remote chapters absent from this home.
+// Exact chapter file targets remain an intentional deletion route; existing
+// local chapter edits still use last-push-wins semantics.
 async function missingRemoteChapters(home, env, base, targets) {
   if (!base) return [];
-  const storyTargets = targets.filter(target => /^repositories\/(?:local\/[^/]+|[^/]+\/[^/]+\/[^/]+)\/story$/.test(target));
-  const missing = [];
-  for (const target of storyTargets) {
-    const tree = await storeGit(home, env, ["ls-tree", "-r", "--name-only", base, "--", `:(literal)${target}`]);
-    const paths = new Set(tree.stdout.split("\n").filter(Boolean));
-    for (const path of paths) {
-      const chapter = path.slice(target.length + 1).match(/^chapters\/([^/]+)\.html$/)?.[1];
-      if (!chapter) continue;
-      for (const chapterPath of [path, `${target}/src/${chapter}.json`].filter(candidate => paths.has(candidate))) {
+  const storyTargets = new Map();
+  for (const target of targets) {
+    const match = target.match(/^(repositories\/(?:local\/[^/]+|[^/]+\/[^/]+\/[^/]+)\/story)(?:\/(chapters|src))?$/);
+    if (match) storyTargets.set(match[1], [...(storyTargets.get(match[1]) ?? []), target]);
+  }
+  const missing = new Set();
+  for (const [story, replacements] of storyTargets) {
+    const tree = await storeGit(home, env, ["ls-tree", "-r", "-z", base, "--", `:(literal)${story}`]);
+    const paths = new Set(tree.stdout.split("\0").filter(Boolean).flatMap(entry => {
+      const [metadata, path] = entry.split("\t");
+      return /^100(?:644|755) blob /.test(metadata) ? [path] : [];
+    }));
+    const chapters = [...paths].filter(path => path.startsWith(`${story}/chapters/`) && /^chapters\/[^/]+\.html$/.test(path.slice(story.length + 1)));
+    for (const chapter of chapters) {
+      const source = `${story}/src/${basename(chapter, ".html")}.json`;
+      for (const path of [chapter, source].filter(candidate => paths.has(candidate))) {
+        if (!replacements.some(target => path.startsWith(`${target}/`))) continue;
         let current = home;
-        let regular = true;
-        const components = chapterPath.split("/");
+        const components = path.split("/");
         for (const [index, component] of components.entries()) {
           current = join(current, component);
           try {
             const stats = await lstat(current);
             if (index === components.length - 1 ? !stats.isFile() : !stats.isDirectory()) {
-              regular = false;
+              missing.add(path);
               break;
             }
           } catch (error) {
             if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
-            regular = false;
+            missing.add(path);
             break;
           }
         }
-        if (!regular) missing.push(chapterPath);
       }
     }
   }
-  return missing;
+  return [...missing].sort();
 }
 
 async function syncTargets(home, env, { label, targets, force = false }) {
