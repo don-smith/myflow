@@ -4,6 +4,7 @@ import { cp, mkdtemp, mkdir, readFile, writeFile, rm, stat, symlink } from 'node
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { runInNewContext } from 'node:vm';
 
 const fixture = resolve('tests/fixtures/story/repository');
 const cli = resolve('skills/story/scripts/story.mjs');
@@ -141,13 +142,73 @@ test('Friction shows linked stage attempts distinct from Verify runs and labels 
   assert.equal((row.match(/class="chip pass"/g) ?? []).length, 1, 'one Verify run');
   assert.match(row, /Implement 1.*Implement 2/);
   const attemptsCell = row.match(/<td>(.*?)<\/td><td>(.*?)<\/td>/)?.[2];
-  assert.equal((attemptsCell?.match(/href="\.\.\/workstreams\/journaled\/lifecycle\/events\.jsonl"/g) ?? []).length, 2, 'each attempt links journal evidence');
+  assert.equal((attemptsCell.match(/journal journal-only/g) ?? []).length, 2);
+  assert.doesNotMatch(html, /href="[^"]*\.jsonl"/);
   assert.match(html, /<th><a[^>]*>Manifest example<\/a><\/th>.*?attempts unavailable \(no journal\)/);
   assert.match(html, /<th><a[^>]*>legacy-only<\/a><\/th>.*?attempts unavailable \(no journal\)/);
   for (const href of html.matchAll(/href="([^"#]+)"/g)) {
     if (/^[a-z]+:/i.test(href[1])) continue;
     await stat(resolve(x.story, href[1]));
   }
+});
+test('journal-only outcomes are labelled, accepted Markdown reports are linked across all views', async t => {
+  const x = await setup(t);
+  const dir = join(x.repository, 'workstreams/journaled');
+  await mkdir(join(dir, 'verify'));
+  await writeFile(join(dir, 'verify/run-validation.md'), '# Report\n');
+  const events = [
+    { kind: 'artifact.accepted', attemptId: 'a', artifactRef: { path: 'verify/run-validation.md' } },
+    { kind: 'verification.completed', attemptId: 'a', verificationStatus: 'failed' },
+    { kind: 'verification.completed', attemptId: 'a', verificationStatus: 'passed' },
+    { kind: 'return.opened', episodeId: 'ep', actualFinding: 'Returned for review' },
+  ].map((e, i) => JSON.stringify({ schemaVersion: 'myflow-lifecycle/v1', occurredAt: `2026-10-02T12:0${i}:00Z`, ...e })).join('\n');
+  await writeFile(join(dir, 'lifecycle/events.jsonl'), events + '\n');
+  ok(await x.assemble(x.workstream));
+  ok(await x.assemble(x.main));
+  for (const path of ['workstreams/journaled.html', 'index.html']) {
+    const html = await readFile(join(x.story, path), 'utf8');
+    assert.match(html, /href="[^\"]*journaled\/verify\/run-validation\.md"/);
+    assert.match(html, /journal-only/);
+    assert.doesNotMatch(html, /href="[^"]*\.jsonl"/);
+  }
+  assert.match(await readFile(join(x.story, 'workstreams/journaled.html'), 'utf8'), /Returned for review/);
+});
+test('main uses dated swimlanes, one workstream route per lane and semantic switchable tabs', async t => {
+  const x = await setup(t);
+  ok(await x.assemble(x.main));
+  const html = await readFile(join(x.story, 'index.html'), 'utf8');
+  assert.match(html, /class="map-axis"/);
+  assert.match(html, /class="map-track"/);
+  assert.match(html, /style="left:[\d.]+%;/);
+  assert.equal((html.match(/href="workstreams\/journaled\.html"/g) ?? []).length, 2, 'map and Friction table, no second sidebar list');
+  assert.doesNotMatch(html, /<h2>Workstreams<\/h2>/);
+  assert.match(html, /role="tablist"/);
+  assert.equal((html.match(/<button type="button" role="tab"/g) ?? []).length, 3);
+  assert.match(html, /addEventListener\('click'/);
+  assert.match(html, /addEventListener\('keydown'/);
+  assert.match(html, /text-decoration: none/);
+});
+test('tab controls switch on clicks and arrows even when hashchange is not dispatched', async t => {
+  const x = await setup(t);
+  ok(await x.assemble(x.main));
+  const html = await readFile(join(x.story, 'index.html'), 'utf8');
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(script);
+  const handlers = {};
+  const buttons = lenses.map(id => ({ dataset: { lens: `lens-${id}` }, listeners: {}, setAttribute(name, value) { this[name] = value; }, addEventListener(name, callback) { this.listeners[name] = callback; }, focus() { this.focused = true; } }));
+  const panels = lenses.map(id => ({ id: `lens-${id}` }));
+  const location = { hash: '#lens-investment-priority' };
+  runInNewContext(script, { document: { querySelector: () => ({ querySelectorAll: () => buttons }), querySelectorAll: () => panels }, location, addEventListener: (name, cb) => { handlers[name] = cb; } });
+  assert.equal(panels.find(p => p.id === location.hash.slice(1)).hidden, false);
+  buttons[1].listeners.click();
+  assert.equal(panels[1].hidden, false);
+  assert.equal(buttons[1]['aria-selected'], 'true');
+  assert.equal(location.hash, 'lens-friction-rework');
+  buttons[1].listeners.keydown({ key: 'ArrowRight', preventDefault() {} });
+  assert.equal(panels[2].hidden, false);
+  assert.equal(buttons[2].focused, true);
+  location.hash = '#lens-investment-priority'; handlers.hashchange();
+  assert.equal(panels[0].hidden, false);
 });
 test('Friction table shows ratings beside Verify runs and corrections', async t => {
   const x = await setup(t);
@@ -221,7 +282,7 @@ test('Friction ratings link synced feedback and label local observations', async
   ok(await x.assemble(x.main));
   const html = await readFile(join(x.story, 'index.html'), 'utf8');
   assert.match(html, /some-friction 1.*unavailable remotely/);
-  assert.match(html, /smooth 1.*href="\.\.\/workstreams\/journaled\/feedback\/events.jsonl"/);
+  assert.match(html, /smooth 1 <span class="journal-only">journal-only<\/span>/);
 });
 test('ordinary chapter assembly cannot replace an existing or completed-workstream chapter; retired repair cannot authorize overwrite', async t => {
   const x = await setup(t);

@@ -34,6 +34,33 @@ test('journal verification and feedback are read and normalized', async t => {
   assert.equal(w.feedback.byTier.observation['some-friction'], 1);
   assert.equal(w.corrections.length, 1);
 });
+test('journal Verify reports pair by explicit reference or accepted validation within the same attempt and run', async t => {
+  const root = await corpus(t);
+  const dir = join(root, 'workstreams/journaled');
+  await mkdir(join(dir, 'verify'));
+  for (const name of ['first-validation.md', 'second-validation.md', 'other-validation.md']) await writeFile(join(dir, 'verify', name), '# Validation\n');
+  await mkdir(join(root, 'workstreams/other/verify'), { recursive: true });
+  await writeFile(join(root, 'workstreams/other/verify/foreign-validation.md'), '# Foreign\n');
+  const event = (kind, at, attemptId, rest = {}) => ({ schemaVersion: 'myflow-lifecycle/v1', kind, occurredAt: `2026-10-02T12:${at}:00Z`, attemptId, ...rest });
+  const ref = path => ({ path });
+  const rows = [
+    event('artifact.accepted', '00', 'a', { artifactRef: ref('verify/first-validation.md') }),
+    event('verification.completed', '01', 'a', { verificationStatus: 'failed' }),
+    event('artifact.accepted', '02', 'a', { artifactRef: ref('verify/second-validation.md') }),
+    event('artifact.accepted', '03', 'b', { artifactRef: ref('verify/other-validation.md') }),
+    event('verification.completed', '04', 'a', { verificationStatus: 'passed' }),
+    event('verification.completed', '05', 'b', { verificationStatus: 'failed', artifactRef: ref('verify/second-validation.md') }),
+    event('verification.completed', '06', 'b', { verificationStatus: 'blocked', artifactRef: ref('../other/verify/foreign-validation.md') }),
+    event('verification.completed', '07', 'b', { verificationStatus: 'failed', artifactRef: ref('verify/missing-validation.md') }),
+  ];
+  await writeFile(join(dir, 'lifecycle/events.jsonl'), rows.map(row => JSON.stringify(row)).join('\n') + '\n');
+  const runs = facts(root)[0].workstreams.find(w => w.id === 'journaled').verifyRuns;
+  assert.deepEqual(runs.map(run => run.validationPath ?? null), [
+    'workstreams/journaled/verify/first-validation.md', 'workstreams/journaled/verify/second-validation.md', 'workstreams/journaled/verify/other-validation.md', null, null,
+  ]);
+  assert.deepEqual(runs.map(run => run.verdict), ['fail', 'pass', 'fail', 'blocked', 'fail']);
+  assert.ok(runs.every(run => run.path.endsWith('events.jsonl') && run.line));
+});
 test('manifest-journal stage conflict carries both sides with tiers', async t => {
   const [data] = facts(await corpus(t));
   const conflicts = data.workstreams.find(w => w.id === 'journaled').conflicts;

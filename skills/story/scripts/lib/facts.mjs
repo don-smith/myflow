@@ -179,9 +179,32 @@ async function workstream(root, id) {
   const conflicts = [];
   const reviewPaths = paths.filter(path => /\/verify\/[^/]+(?:_code-review|-review(?:-\d+)?)\.md$/.test(path));
   if (journalText !== null) {
-    for (const event of events.filter(e => e.kind === 'verification.completed')) {
+    const lastCompletion = new Map();
+    const accepted = new Map();
+    const validationPath = ref => {
+      const path = ref?.path;
+      if (typeof path !== 'string' || !/^verify\/[a-zA-Z0-9_./-]*validation(?:-\d+)?\.md$/.test(path) || path.split('/').includes('..')) return null;
+      const full = `workstreams/${id}/${path}`;
+      const text = read.get(full);
+      if (text === undefined || (ref.digest && sha256(text) !== ref.digest)) return null;
+      return full;
+    };
+    for (const event of events) {
+      const attempt = event.attemptId;
+      if (event.kind === 'artifact.accepted' && attempt) {
+        const path = validationPath(event.artifactRef);
+        if (path) accepted.set(attempt, [...(accepted.get(attempt) ?? []), { path, line: event.line }]);
+      }
+      if (event.kind !== 'verification.completed') continue;
       const value = verdict(event.verificationStatus);
-      if (value) verifyRuns.push({ verdict: value, timestamp: event.at, tier: 'journal', path: event.path, line: event.line, attemptOrdinal: event.attemptOrdinal ?? null });
+      const prior = lastCompletion.get(attempt) ?? 0;
+      const candidates = (accepted.get(attempt) ?? []).filter(item => item.line > prior && item.line < event.line);
+      const direct = validationPath(event.artifactRef);
+      // A direct reference to an accepted report from another run is not evidence for this run.
+      const acceptedElsewhere = [...accepted.values()].flat().some(item => item.path === direct && !candidates.includes(item));
+      const report = direct && !acceptedElsewhere ? direct : candidates.at(-1)?.path;
+      if (value) verifyRuns.push({ verdict: value, timestamp: event.at, tier: 'journal', path: event.path, line: event.line, attemptOrdinal: event.attemptOrdinal ?? null, ...(report ? { validationPath: report } : {}) });
+      if (attempt) lastCompletion.set(attempt, event.line);
     }
   } else {
     for (const path of reviewPaths) {
