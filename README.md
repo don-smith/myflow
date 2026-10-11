@@ -127,7 +127,7 @@ Run them as `myflow artifacts <command>` after installing, or `node skills/myflo
 
 ## Repository stories
 
-Ask the `story` skill to tell a repository’s story or answer a question with a dated chapter. It reads the artifact record, writes cited narrative through validated page sources, and assembles offline HTML with three linkable lens tabs. The entry page at `repositories/index.html` lists narrated repositories; each story links back to it. The skill pulls before writing and syncs the story folder and entry page to the same private artifact remote. See `skills/story/references/styling.md` for reader theme overrides.
+Ask the `story` skill to tell a repository’s story or answer a question with a dated chapter. It reads the artifact record, writes cited narrative through validated page sources, and assembles offline HTML with three linkable lens tabs. The entry page at `repositories/index.html` lists narrated repositories; each story links back to it. The skill pulls before writing and syncs the story folder and entry page to the same private artifact remote. Follow `skills/story/references/authoring-checklist.md` to check evidence, chapter revisions, links, reader behavior and sync before delivery. See `skills/story/references/styling.md` for reader theme overrides.
 
 ## Workflow
 
