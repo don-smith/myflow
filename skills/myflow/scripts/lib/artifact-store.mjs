@@ -30,11 +30,13 @@ export const STORE_GITIGNORE = `# MyFlow artifact store: ignore everything, then
 !/repositories/*/*/*/repository-map.md
 !/repositories/*/*/*/onboarding/**
 !/repositories/*/*/*/workstreams/**
+!/repositories/*/*/*/story/**
 !/repositories/*/*/*/legacy-artifacts/**
 !/repositories/local/*/repository-map.md
 !/repositories/local/*/onboarding/**
 !/repositories/local/*/workstreams/**
 !/repositories/local/*/legacy-artifacts/**
+!/repositories/index.html
 /config/
 /repositories/**/observations/
 *.lock
