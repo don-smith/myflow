@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "myflow-story-page/v1",
+  "kind": "workstream",
+  "key": "journaled",
+  "title": "Journaled",
+  "bottomLine": "<p>Read <a href=\"../../workstreams/journaled/workstream.md\">manifest</a>.</p>",
+  "sections": [
+    { "question": "What changed?", "body": "<p>Changed <a href=\"../../workstreams/journaled/workstream.md\">manifest</a>.</p>" }
+  ]
+}

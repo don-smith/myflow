@@ -28,6 +28,7 @@ export const CORE_SKILLS = [
   "prototype",
   "research",
   "scope",
+  "story",
   "tdd",
   "technical-writing",
   "verify",
@@ -444,6 +445,21 @@ export function groupViolations(violations) {
   for (const rule of Object.keys(grouped)) grouped[rule].sort();
   return grouped;
 }
+
+test("public packaging states no numeric skill count and ships story as core", async () => {
+  assert.ok(CORE_SKILLS.includes("story"));
+  const descriptions = [
+    JSON.parse(await readFile(join(repositoryRoot, "plugin.json"), "utf8")).description,
+    JSON.parse(await readFile(join(repositoryRoot, ".claude-plugin/plugin.json"), "utf8")).description,
+    ...JSON.parse(await readFile(join(repositoryRoot, ".claude-plugin/marketplace.json"), "utf8")).plugins.map(plugin => plugin.description),
+  ];
+  const documents = ["README.md", "docs/index.html"];
+  for (const path of documents) {
+    const text = await readFile(join(repositoryRoot, path), "utf8");
+    descriptions.push(...text.split("\n").filter(line => /\b(?:twenty|\d+)\s+skills\b/i.test(line)));
+  }
+  assert.deepEqual(descriptions.filter(text => /\b(?:twenty|\d+)\s+skills\b/i.test(text)), []);
+});
 
 test("the skill tree reports exactly the violations recorded in the baseline", async () => {
   const baseline = JSON.parse(await readFile(baselinePath, "utf8"));

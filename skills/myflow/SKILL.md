@@ -14,6 +14,7 @@ MyFlow is a five-stage workflow for AI-assisted software development. Each stage
 - deciding which stage or specialist skill should run next
 - onboarding a repository to the workflow
 - checking the relationship between stages, artifacts, and cross-cutting skills
+- telling the story of a repository → use `story` for artifact-backed pages and dated question chapters
 
 ## Invoking a skill
 

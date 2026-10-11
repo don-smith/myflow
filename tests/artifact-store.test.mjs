@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile as execFileCallback } from "node:child_process";
-import { chmod, cp, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -78,6 +78,258 @@ async function fixture({ remote = true } = {}) {
 }
 
 const prefix = `repositories/${IDENTITY.join("/")}/workstreams`;
+const storyPrefix = `repositories/${IDENTITY.join("/")}/story`;
+
+test("story pages and the corpus index are allowlisted; near-misses are not", () => {
+  for (const path of [
+    `${storyPrefix}/index.html`,
+    `${storyPrefix}/chapters/x.html`,
+    `${storyPrefix}/src/main.json`,
+    `${storyPrefix}/lenses/a.md`,
+    "repositories/local/abc/story/state.json",
+    "repositories/index.html",
+  ]) assert.equal(isAllowlistedStorePath(path), true, path);
+  for (const path of [
+    `repositories/${IDENTITY.join("/")}/story-PROTOTYPE/index.html`,
+    "repositories/other.html",
+    storyPrefix,
+    `${storyPrefix}/../observations/x`,
+    "index.html",
+    `${storyPrefix}/.git/config`,
+    `${storyPrefix}/page.tmp/x`,
+    `${storyPrefix}/page.lock/x`,
+  ]) assert.equal(isAllowlistedStorePath(path), false, path);
+  for (const rule of [
+    "!/repositories/*/*/*/story/**",
+    "!/repositories/local/*/story/**",
+    "!/repositories/index.html",
+  ]) assert.ok(STORE_GITIGNORE.split("\n").includes(rule), rule);
+});
+
+test("init includes existing story paths and corpus index but not prototype paths", async () => {
+  const context = await fixture();
+  const story = join(context.home, storyPrefix, "index.html");
+  const corpusIndex = join(context.home, "repositories", "index.html");
+  const prototype = join(context.storeRepository, "story-PROTOTYPE", "index.html");
+  for (const path of [story, corpusIndex, prototype]) {
+    await mkdir(join(path, ".."), { recursive: true });
+    await writeFile(path, "page\n");
+  }
+  const initialized = await init({ cwd: context.repo, env: context.env, location: "home", remote: context.remotePath });
+  assert.equal(initialized.ok, true, JSON.stringify(initialized));
+  const files = await context.remoteFiles();
+  assert.ok(files.includes(`${storyPrefix}/index.html`));
+  assert.ok(files.includes("repositories/index.html"));
+  assert.equal(files.some((path) => path.includes("story-PROTOTYPE/")), false);
+});
+
+test("regular Markdown citation target syncs and pull restores its URL; symlink URL is skipped", async () => {
+  const context = await fixture();
+  await init({ cwd: context.repo, env: context.env, location: "home", remote: context.remotePath });
+  const evidence = await context.writeWorkstreamFile("pilot", "verify/report.md", "verdict: pass\n");
+  await symlink("report.md", join(evidence, "..", "shortcut.md"));
+  const result = await runCli(context, "sync", "--path", `${prefix}/pilot`);
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.ok(result.results[0].warnings.some(w => w.includes('shortcut.md')));
+  const files = await context.remoteFiles();
+  assert.ok(files.includes(`${prefix}/pilot/verify/report.md`));
+  assert.equal(files.includes(`${prefix}/pilot/verify/shortcut.md`), false);
+  const otherHome = join(context.root, "other-home");
+  await init({ cwd: context.repo, env: { ...context.env, MYFLOW_HOME: otherHome }, location: "home", remote: context.remotePath });
+  await rm(join(otherHome, `${prefix}/pilot/verify/report.md`));
+  const pulled = await pull({ cwd: context.repo, env: { ...context.env, MYFLOW_HOME: otherHome } });
+  assert.ok(pulled.restored.includes(`${prefix}/pilot/verify/report.md`));
+  assert.equal(await readFile(join(otherHome, `${prefix}/pilot/verify/report.md`), 'utf8'), 'verdict: pass\n');
+});
+test("story folder and corpus index sync by path and pull restores them", async () => {
+  const context = await fixture();
+  await init({ cwd: context.repo, env: context.env, location: "home", remote: context.remotePath });
+  const story = join(context.home, storyPrefix);
+  const corpusIndex = join(context.home, "repositories", "index.html");
+  await mkdir(join(story, "chapters"), { recursive: true });
+  await mkdir(join(story, "pages"), { recursive: true });
+  await writeFile(join(story, "index.html"), "story main\n");
+  await writeFile(join(story, "pages", "old.html"), "old page\n");
+  await writeFile(corpusIndex, "corpus index\n");
+  const prototype = join(context.storeRepository, "story-PROTOTYPE", "index.html");
+  await mkdir(join(prototype, ".."), { recursive: true });
+  await writeFile(prototype, "not synced\n");
+
+  const result = await runCli(context, "sync", "--path", storyPrefix, "--path", "repositories/index.html");
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.results[0].status, "pushed");
+  assert.ok((await context.remoteFiles()).includes(`${storyPrefix}/index.html`));
+  assert.ok((await context.remoteFiles()).includes("repositories/index.html"));
+  assert.equal((await context.remoteFiles()).some((path) => path.includes("story-PROTOTYPE/")), false);
+
+  await rm(join(story, "pages", "old.html"));
+  await writeFile(join(story, "chapters", "new.html"), "new chapter\n");
+  const updated = await runCli(context, "sync", "--path", storyPrefix, "--path", "repositories/index.html");
+  assert.equal(updated.ok, true, JSON.stringify(updated));
+  const files = await context.remoteFiles();
+  assert.ok(files.includes(`${storyPrefix}/chapters/new.html`));
+  assert.equal(files.includes(`${storyPrefix}/pages/old.html`), false);
+  assert.ok(files.includes("repositories/index.html"));
+  assert.equal(files.some((path) => path.includes("story-PROTOTYPE/")), false);
+
+  const otherHome = join(context.root, "other-home");
+  const otherEnv = { ...context.env, MYFLOW_HOME: otherHome };
+  await init({ cwd: context.repo, env: otherEnv, location: "home", remote: context.remotePath });
+  const localStory = join(otherHome, storyPrefix);
+  const localIndex = join(otherHome, "repositories", "index.html");
+  await writeFile(join(localStory, "index.html"), "local edit\n");
+  await rm(join(localStory, "chapters", "new.html"));
+  await rm(localIndex);
+  const pulled = await pull({ cwd: context.repo, env: otherEnv });
+  assert.ok(pulled.restored.includes(`${storyPrefix}/chapters/new.html`));
+  assert.ok(pulled.restored.includes("repositories/index.html"));
+  assert.equal(await readFile(join(localStory, "chapters", "new.html"), "utf8"), "new chapter\n");
+  assert.equal(await readFile(localIndex, "utf8"), "corpus index\n");
+  assert.equal(await readFile(join(localStory, "index.html"), "utf8"), "local edit\n");
+  await assert.rejects(stat(join(otherHome, "repositories", ...IDENTITY, "story-PROTOTYPE")), { code: "ENOENT" });
+});
+
+test("symlinked story ancestors cannot hide remote chapters during whole-story sync", async () => {
+  for (const ancestor of ["story", "chapters", "src"]) {
+    const context = await fixture();
+    await init({ cwd: context.repo, env: context.env, location: "home", remote: context.remotePath });
+    const story = join(context.home, storyPrefix);
+    for (const [path, value] of [["chapters/old.html", "old chapter\n"], ["src/old.json", "old source\n"]]) {
+      await mkdir(join(story, path, ".."), { recursive: true });
+      await writeFile(join(story, path), value);
+    }
+    await sync({ cwd: context.repo, env: context.env, paths: [storyPrefix] });
+    const otherEnv = { ...context.env, MYFLOW_HOME: join(context.root, "other-home") };
+    await init({ cwd: context.repo, env: otherEnv, location: "home", remote: context.remotePath });
+    const otherStory = join(otherEnv.MYFLOW_HOME, storyPrefix);
+    for (const [path, value] of [["chapters/new.html", "new chapter\n"], ["src/new.json", "new source\n"]]) {
+      await writeFile(join(otherStory, path), value);
+    }
+    await sync({ cwd: context.repo, env: otherEnv, paths: [storyPrefix] });
+    // The symlink resolves to regular chapter files, but collection skips the ancestor.
+    // Include both old and new pairs to isolate this bypass from ordinary missing files.
+    const linked = ancestor === "story" ? story : join(story, ancestor);
+    const target = join(context.root, `linked-${ancestor}`);
+    await cp(linked, target, { recursive: true });
+    for (const [path, value] of [["chapters/new.html", "new chapter\n"], ["src/new.json", "new source\n"]]) {
+      if (ancestor !== "story" && !path.startsWith(`${ancestor}/`)) continue;
+      const relative = ancestor === "story" ? path : path.slice(ancestor.length + 1);
+      await mkdir(join(target, relative, ".."), { recursive: true });
+      await writeFile(join(target, relative), value);
+    }
+    if (ancestor === "chapters") await writeFile(join(story, "src/new.json"), "new source\n");
+    if (ancestor === "src") await writeFile(join(story, "chapters/new.html"), "new chapter\n");
+    await rm(linked, { recursive: true });
+    await symlink(target, linked);
+    const remoteBefore = await git(context.root, context.env, "--git-dir", context.remotePath, "rev-parse", "main");
+    const refused = await sync({ cwd: context.repo, env: context.env, paths: [storyPrefix] });
+    assert.equal(refused.ok, false, `${ancestor}: ${JSON.stringify(refused)}`);
+    assert.match(refused.results[0].error, /pull.*reconcile/i);
+    for (const path of ancestor === "src" ? ["src/new.json"] : ancestor === "chapters" ? ["chapters/new.html"] : ["chapters/new.html", "src/new.json"]) {
+      assert.ok(refused.results[0].error.includes(path), `${ancestor}: ${refused.results[0].error}`);
+    }
+    assert.equal(await git(context.root, context.env, "--git-dir", context.remotePath, "rev-parse", "main"), remoteBefore, ancestor);
+    for (const [path, value] of [["chapters/new.html", "new chapter"], ["src/new.json", "new source"]]) {
+      assert.equal(await git(context.root, context.env, "--git-dir", context.remotePath, "show", `main:${storyPrefix}/${path}`), value);
+    }
+  }
+});
+
+test("broad chapter and source subtree sync refuses remote-only chapters before replacing either subtree", async () => {
+  for (const subtree of ["chapters", "src"]) {
+    const context = await fixture();
+    await init({ cwd: context.repo, env: context.env, location: "home", remote: context.remotePath });
+    const story = join(context.home, storyPrefix);
+    for (const [path, value] of [["chapters/old.html", "old chapter\n"], ["src/old.json", "old source\n"]]) {
+      await mkdir(join(story, path, ".."), { recursive: true });
+      await writeFile(join(story, path), value);
+    }
+    assert.equal((await sync({ cwd: context.repo, env: context.env, paths: [storyPrefix] })).ok, true);
+
+    const otherEnv = { ...context.env, MYFLOW_HOME: join(context.root, "other-home") };
+    await init({ cwd: context.repo, env: otherEnv, location: "home", remote: context.remotePath });
+    const otherStory = join(otherEnv.MYFLOW_HOME, storyPrefix);
+    for (const [path, value] of [["chapters/new.html", "new chapter\n"], ["src/new.json", "new source\n"]]) {
+      await writeFile(join(otherStory, path), value);
+    }
+    assert.equal((await sync({ cwd: context.repo, env: otherEnv, paths: [storyPrefix] })).ok, true);
+
+    await rm(join(story, subtree), { recursive: true });
+    const remoteBefore = await git(context.root, context.env, "--git-dir", context.remotePath, "rev-parse", "main");
+    const before = await Promise.all(["chapters/old.html", "src/old.json", "chapters/new.html", "src/new.json"]
+      .map(path => git(context.root, context.env, "--git-dir", context.remotePath, "show", `main:${storyPrefix}/${path}`)));
+    const refused = await sync({ cwd: context.repo, env: context.env, paths: [`${storyPrefix}/${subtree}`] });
+    assert.equal(refused.ok, false, `${subtree}: ${JSON.stringify(refused)}`);
+    assert.match(refused.results[0].error, /pull.*reconcile/i);
+    for (const name of ["old", "new"]) {
+      assert.ok(refused.results[0].error.includes(`${storyPrefix}/${subtree}/${name}.${subtree === "src" ? "json" : "html"}`), refused.results[0].error);
+    }
+    assert.equal(await git(context.root, context.env, "--git-dir", context.remotePath, "rev-parse", "main"), remoteBefore);
+    const after = await Promise.all(["chapters/old.html", "src/old.json", "chapters/new.html", "src/new.json"]
+      .map(path => git(context.root, context.env, "--git-dir", context.remotePath, "show", `main:${storyPrefix}/${path}`)));
+    assert.deepEqual(after, before);
+  }
+});
+
+test("whole-story sync refuses remote-only chapter paths without mutating remote; pull restores them; exact-path deletion remains possible", async () => {
+  const context = await fixture();
+  await init({ cwd: context.repo, env: context.env, location: "home", remote: context.remotePath });
+  const story = join(context.home, storyPrefix);
+  await mkdir(join(story, "chapters"), { recursive: true });
+  await mkdir(join(story, "src"), { recursive: true });
+  await writeFile(join(story, "index.html"), "ledger: old\n");
+  await mkdir(join(story, "workstreams"), { recursive: true });
+  await writeFile(join(story, "src", "main.json"), "old ledger source\n");
+  await writeFile(join(story, "state.json"), "old state\n");
+  await writeFile(join(story, "workstreams", "pilot.html"), '<a href="../chapters/old.html">old</a>\n');
+  await writeFile(join(story, "src", "pilot.json"), "old inbound source\n");
+  for (const [path, value] of [["chapters/old.html", "old\n"], ["src/old.json", "old source\n"]]) await writeFile(join(story, path), value);
+  await runCli(context, "sync", "--path", storyPrefix);
+
+  const otherHome = join(context.root, "other-home");
+  const otherEnv = { ...context.env, MYFLOW_HOME: otherHome };
+  await init({ cwd: context.repo, env: otherEnv, location: "home", remote: context.remotePath });
+  const otherStory = join(otherHome, storyPrefix);
+  for (const [path, value] of [["chapters/new.html", "new chapter\n"], ["src/new.json", "new source\n"]]) await writeFile(join(otherStory, path), value);
+  await sync({ cwd: context.repo, env: otherEnv, paths: [storyPrefix] });
+  const remoteBefore = await git(context.root, context.env, "--git-dir", context.remotePath, "rev-parse", "main");
+  await writeFile(join(story, "index.html"), "stale ledger\n");
+  await rm(join(story, "src", "old.json"));
+  const refused = await sync({ cwd: context.repo, env: context.env, paths: [storyPrefix] });
+  assert.equal(refused.ok, false);
+  assert.match(refused.results[0].error, /pull.*reconcile/i);
+  assert.match(refused.results[0].error, /chapters\/new\.html/);
+  assert.match(refused.results[0].error, /src\/new\.json/);
+  assert.match(refused.results[0].error, /src\/old\.json/);
+  assert.equal(await git(context.root, context.env, "--git-dir", context.remotePath, "rev-parse", "main"), remoteBefore);
+  const restored = await pull({ cwd: context.repo, env: context.env });
+  for (const path of ["chapters/new.html", "src/new.json", "src/old.json"]) assert.ok(restored.restored.includes(`${storyPrefix}/${path}`));
+  await writeFile(join(story, "chapters", "old.html"), "revised chapter\n");
+  const updated = await runCli(context, "sync", "--path", storyPrefix);
+  assert.equal(updated.ok, true, JSON.stringify(updated));
+  assert.equal(await git(context.root, context.env, "--git-dir", context.remotePath, "show", `main:${storyPrefix}/chapters/old.html`), "revised chapter");
+
+  // After editorial ledger/inbound-link review, explicit paths (not the whole folder) express intent.
+  const changedPages = [["index.html", "ledger without old\n"], ["src/main.json", "new ledger source\n"],
+    ["state.json", "new state\n"], ["workstreams/pilot.html", '<a href="../chapters/new.html">new</a>\n'],
+    ["src/pilot.json", "new inbound source\n"]];
+  for (const [path, value] of changedPages) await writeFile(join(story, path), value);
+  await rm(join(story, "chapters", "old.html"));
+  await rm(join(story, "src", "old.json"));
+  const deliberate = await runCli(context, "sync", ...[...changedPages.map(([path]) => path), "chapters/old.html", "src/old.json"]
+    .flatMap(path => ["--path", `${storyPrefix}/${path}`]));
+  assert.equal(deliberate.ok, true, JSON.stringify(deliberate));
+  for (const [path, value] of changedPages) {
+    assert.equal(await git(context.root, context.env, "--git-dir", context.remotePath, "show", `main:${storyPrefix}/${path}`), value.trim());
+  }
+  assert.equal((await context.remoteFiles()).includes(`${storyPrefix}/chapters/old.html`), false);
+  assert.equal((await context.remoteFiles()).includes(`${storyPrefix}/src/old.json`), false);
+  assert.ok((await context.remoteFiles()).includes(`${storyPrefix}/chapters/new.html`));
+  const reference = await readFile(new URL("../skills/story/references/page-source.md", import.meta.url), "utf8");
+  const skill = await readFile(new URL("../skills/story/SKILL.md", import.meta.url), "utf8");
+  assert.match(reference, /every changed inbound HTML page and its source/);
+  assert.match(skill, /inbound HTML pages and their sources/);
+});
 
 async function runCli(context, ...args) {
   const { stdout } = await execFile(process.execPath, [cli, "artifacts", ...args, "--cwd", context.repo], { env: context.env });

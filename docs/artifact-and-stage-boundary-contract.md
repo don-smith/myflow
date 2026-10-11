@@ -42,6 +42,8 @@ MyFlow separates repository-level knowledge from workstream evidence. A **workst
 | Specialist research | `<workstream-root>/<workstream-id>/research/` | Supporting evidence, when used |
 | Standalone design | `<workstream-root>/<workstream-id>/design/` | Architectural decisions and slices, when needed |
 | Executable plan | `<workstream-root>/<workstream-id>/plan/` | Implementation authority |
+| Story pages | `<MYFLOW_HOME>/repositories/<identity>/story/` | Repository narrative and page state, synced to the private artifact remote |
+| Corpus story index | `<MYFLOW_HOME>/repositories/index.html` | Navigation to repository stories, synced to the private artifact remote |
 | Validation report | `<workstream-root>/<workstream-id>/verify/` | Verification evidence |
 | Closeout summary, when needed | `<workstream-root>/<workstream-id>/close/` | Delivery and continuity record |
 | Exceptional handoff | `<workstream-root>/<workstream-id>/handoffs/` | Temporary bookmark |
@@ -59,7 +61,7 @@ Artifact location and backup are each developer's choice, stored in `<MYFLOW_HOM
 
 Without configuration, the location follows the running install: scripts invoked from inside the current Git repository select `checkout`, and scripts installed anywhere else select `home` with no remote. The invoked path is judged before symlinks are resolved. When the configured home is not writable, for example in a sandboxed agent, the resolver falls back to `checkout` and reports `storeFallback: true`; run `myflow artifacts import` later from an environment that can write the store.
 
-Only allowlisted paths are ever committed to the home store: per repository `repository-map.md`, `onboarding/`, `workstreams/`, and `legacy-artifacts/`. `config/` and raw `observations/` stay on the machine. The store's `.gitignore` and the sync command both enforce this.
+Only allowlisted paths are ever committed to the home store: per repository `repository-map.md`, `onboarding/`, `workstreams/`, `legacy-artifacts/`, and `story/**`, plus `repositories/index.html`. `config/` and raw `observations/` stay on the machine. Story pages quote artifact content into the same private remote as the artifacts; keep that remote private. The store's `.gitignore` and the sync command both enforce this.
 
 | Command | Behaviour |
 |---|---|

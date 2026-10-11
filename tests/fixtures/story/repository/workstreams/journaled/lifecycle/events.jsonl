@@ -1,0 +1,7 @@
+{"schemaVersion":"myflow-lifecycle/v1","kind":"stage.entered","canonicalStage":"Scope","attemptOrdinal":1,"occurredAt":"2026-10-01T12:00:00Z"}
+{"schemaVersion":"myflow-lifecycle/v2","kind":"stage.entered","canonicalStage":"Verify","attemptOrdinal":1,"occurredAt":"2026-10-02T12:00:00Z"}
+{"schemaVersion":"myflow-lifecycle/v1","kind":"verification.completed","verificationStatus":"failed","occurredAt":"2026-10-02T12:01:00Z"}
+{"schemaVersion":"myflow-lifecycle/v3","kind":"verification.completed","verificationStatus":"passed","occurredAt":"2026-10-02T12:02:00Z"}
+{"schemaVersion":"myflow-lifecycle/v2","kind":"correction.opened","episodeId":"ep-1","occurredAt":"2026-10-02T12:03:00Z"}
+{"schemaVersion":"myflow-lifecycle/v3","kind":"alien.event","occurredAt":"2026-10-02T12:04:00Z"}
+not valid json

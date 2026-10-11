@@ -30,13 +30,14 @@ export const STORE_GITIGNORE = `# MyFlow artifact store: ignore everything, then
 !/repositories/*/*/*/repository-map.md
 !/repositories/*/*/*/onboarding/**
 !/repositories/*/*/*/workstreams/**
-!/repositories/*/*/*/story/**
 !/repositories/*/*/*/legacy-artifacts/**
+!/repositories/*/*/*/story/**
+!/repositories/index.html
 !/repositories/local/*/repository-map.md
 !/repositories/local/*/onboarding/**
 !/repositories/local/*/workstreams/**
 !/repositories/local/*/legacy-artifacts/**
-!/repositories/index.html
+!/repositories/local/*/story/**
 /config/
 /repositories/**/observations/
 *.lock
@@ -46,7 +47,8 @@ export const STORE_GITIGNORE = `# MyFlow artifact store: ignore everything, then
 const STORE_README = `# MyFlow artifact store
 
 Managed by \`myflow artifacts\`. Workstream artifacts, repository maps,
-onboarding records, and legacy artifacts are synced. Machine
+onboarding records, legacy artifacts, repository story folders, and the
+corpus index at \`repositories/index.html\` are synced. Machine
 configuration (\`config/\`) and raw observations stay on this machine.
 
 Keep any remote for this store private: artifacts can contain code excerpts
@@ -55,7 +57,7 @@ and decisions.
 
 const CHECKOUT_GITIGNORE = "*\n";
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-const REPOSITORY_CHILDREN = Object.freeze(["repository-map.md", "onboarding", "workstreams", "legacy-artifacts"]);
+const REPOSITORY_CHILDREN = Object.freeze(["repository-map.md", "onboarding", "workstreams", "legacy-artifacts", "story"]);
 const RETRYABLE_PUSH = /non-fast-forward|fetch first|stale info|cannot lock ref|failed to update ref|incorrect old value|reference already exists/i;
 const MAX_ATTEMPTS = 10;
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
@@ -84,11 +86,13 @@ export function isAllowlistedStorePath(relativePath) {
   }
   if (segments.length === 1) return segments[0] === ".gitignore" || segments[0] === "README.md";
   if (segments[0] !== "repositories") return false;
+  if (relativePath === "repositories/index.html") return true;
   const identityLength = segments[1] === "local" ? 2 : 3;
   const rest = segments.slice(1 + identityLength);
   if (rest.length === 0) return false;
   if (rest.length === 1) return rest[0] === "repository-map.md";
   if (rest[0] === "workstreams") return rest.length >= 3;
+  if (rest[0] === "story") return rest.length >= 2;
   return rest[0] === "onboarding" || rest[0] === "legacy-artifacts";
 }
 
@@ -361,7 +365,7 @@ async function listDirectories(path) {
 /** Every allowlisted top-level target present in the store folder. */
 async function allowlistedRoots(home) {
   const roots = [];
-  for (const name of [".gitignore", "README.md"]) if (existsSync(join(home, name))) roots.push(name);
+  for (const name of [".gitignore", "README.md", "repositories/index.html"]) if (existsSync(join(home, name))) roots.push(name);
   const repositories = join(home, "repositories");
   const identities = [];
   for (const host of await listDirectories(repositories)) {
@@ -484,6 +488,50 @@ async function updateLocal(home, env, commit, { url, targets = [], force = false
 
 const sleep = (milliseconds) => new Promise((resolvePromise) => setTimeout(resolvePromise, milliseconds));
 
+// Broad story replacement must not erase remote chapters absent from this home.
+// Exact chapter file targets remain an intentional deletion route; existing
+// local chapter edits still use last-push-wins semantics.
+async function missingRemoteChapters(home, env, base, targets) {
+  if (!base) return [];
+  const storyTargets = new Map();
+  for (const target of targets) {
+    const match = target.match(/^(repositories\/(?:local\/[^/]+|[^/]+\/[^/]+\/[^/]+)\/story)(?:\/(chapters|src))?$/);
+    if (match) storyTargets.set(match[1], [...(storyTargets.get(match[1]) ?? []), target]);
+  }
+  const missing = new Set();
+  for (const [story, replacements] of storyTargets) {
+    const tree = await storeGit(home, env, ["ls-tree", "-r", "-z", base, "--", `:(literal)${story}`]);
+    const paths = new Set(tree.stdout.split("\0").filter(Boolean).flatMap(entry => {
+      const [metadata, path] = entry.split("\t");
+      return /^100(?:644|755) blob /.test(metadata) ? [path] : [];
+    }));
+    const chapters = [...paths].filter(path => path.startsWith(`${story}/chapters/`) && /^chapters\/[^/]+\.html$/.test(path.slice(story.length + 1)));
+    for (const chapter of chapters) {
+      const source = `${story}/src/${basename(chapter, ".html")}.json`;
+      for (const path of [chapter, source].filter(candidate => paths.has(candidate))) {
+        if (!replacements.some(target => path.startsWith(`${target}/`))) continue;
+        let current = home;
+        const components = path.split("/");
+        for (const [index, component] of components.entries()) {
+          current = join(current, component);
+          try {
+            const stats = await lstat(current);
+            if (index === components.length - 1 ? !stats.isFile() : !stats.isDirectory()) {
+              missing.add(path);
+              break;
+            }
+          } catch (error) {
+            if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+            missing.add(path);
+            break;
+          }
+        }
+      }
+    }
+  }
+  return [...missing].sort();
+}
+
 async function syncTargets(home, env, { label, targets, force = false }) {
   const url = await remoteUrl(home, env);
   const commitEnv = await commitEnvironment(home, env);
@@ -493,6 +541,8 @@ async function syncTargets(home, env, { label, targets, force = false }) {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     const localMain = await revParse(home, env, "refs/heads/main");
     const base = url ? (await fetchRemoteHead(home, env, url)) ?? localMain : localMain;
+    const missing = await missingRemoteChapters(home, env, base, targets);
+    if (missing.length) throw storeError(`remote chapters missing locally: ${missing.join(", ")}; pull and reconcile before whole-story sync`, "MISSING_REMOTE_CHAPTERS");
     const tree = await buildTree(home, env, { base, targets, warnings: attempt === 1 ? warnings : [] });
     const baseTree = base ? await revParse(home, env, `${base}^{tree}`) : EMPTY_TREE;
 

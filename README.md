@@ -114,7 +114,7 @@ myflow artifacts init --location checkout
 
 The remote is a Git repository you create and own. **Keep it private.** Artifacts quote code and record decisions. MyFlow warns when it can tell a remote is public, and it names no particular repository anywhere.
 
-Only workstreams — including their stage feedback — repository maps, and onboarding records are ever pushed. Your configuration, credentials, and raw observations stay on the machine, enforced by both the store's `.gitignore` and the sync command.
+Only allowlisted paths are pushed: per-repository workstreams (including stage feedback), repository maps, onboarding records, legacy artifacts, and `story/**` pages, plus the corpus entry page at `repositories/index.html`. Story pages quote artifacts into the same private remote. Your configuration, credentials, and raw observations stay on the machine, enforced by both the store's `.gitignore` and the sync command.
 
 | Command | What it does |
 |---|---|
@@ -124,6 +124,10 @@ Only workstreams — including their stage feedback — repository maps, and onb
 | `myflow artifacts pull` | Restores remote files missing locally. Never overwrites a local file. |
 
 Run them as `myflow artifacts <command>` after installing, or `node skills/myflow/scripts/cli.mjs artifacts <command>` from a checkout. Every command prints one JSON object.
+
+## Repository stories
+
+Ask the `story` skill to tell a repository’s story or answer a question with a dated chapter. It reads the artifact record, writes cited narrative through validated page sources, and assembles offline HTML with three linkable lens tabs. The entry page at `repositories/index.html` lists narrated repositories; each story links back to it. The skill pulls before writing and syncs the story folder and entry page to the same private artifact remote. Follow `skills/story/references/authoring-checklist.md` to check evidence, chapter revisions, links, reader behavior and sync before delivery. See `skills/story/references/styling.md` for reader theme overrides.
 
 ## Workflow
 
@@ -185,7 +189,7 @@ The last two rows are a real limitation, not an oversight. If you run Kilo Code 
 
 ## What ships
 
-Twenty skills, the artifact-store and stage-boundary scripts they call, and the two contract documents. Four manifests describe the same `skills/` tree to four ecosystems:
+The core skills, including `story`, the artifact-store and stage-boundary scripts they call, and the two contract documents. Four manifests describe the same `skills/` tree to four ecosystems:
 
 | Manifest | Read by |
 |---|---|
