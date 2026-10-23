@@ -25,7 +25,7 @@ Record this stage with `node ../myflow/scripts/stage-boundary.mjs`, run from thi
 - Before leaving Verify: ask the stage question, then `exit --feedback <answer>`. Use `--terminal-reason superseded` when evidence sends the work back instead of forward.
 - For a correction: record the finding and affected evidence in the report and manifest. Use `correct --action note` when the journal is available, then enter the owning stage. For an architecture correction, use `--owning-stage Plan --owning-activity design`, not `--owning-stage Design`. The complete Verify-to-Plan/design commands are in `../myflow/references/stage-boundary.md`. Do not wait for an episode or assessment. After the correction, run fresh Verify on the changed implementation and record the actual result. An unresolved observation is not a passing Verify report.
 
-Record `verification-completed` with its actual status, and any real wait with `stage-blocked` and `stage-unblocked`, through `node ../myflow/scripts/lifecycle-journal.mjs`. Read `../myflow/references/stage-boundary.md` for the question wording and choices, the deferral rule, and what happens when a step fails. Preserve prior attempts, accepted artifacts, and review reports as history.
+Record `verification-completed` with its actual status, and any real wait with `stage-blocked` and `stage-unblocked`, through `node ../myflow/scripts/lifecycle-journal.mjs`. The complete commands, required flags, and accepted status values are in `../myflow/references/stage-boundary.md`; do not read the script or journal to discover them. Read that reference also for the question wording and choices, the deferral rule, and what happens when a step fails. Preserve prior attempts, accepted artifacts, and review reports as history.
 
 ## Verify
 

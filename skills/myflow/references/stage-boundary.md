@@ -25,6 +25,19 @@ If a journal command fails, keep working from the authoritative artifacts. Recor
 
 Existing `return`, `correct --action observe|route|revise|ready|assess|resume|supersede|validate|pass|close|resolve`, `slice`, and `approve-audit-gap` commands remain for historical workstreams. Do not start new correction episodes or planned-slice state machines. A new planned slice starts with `enter --stage Plan --activity planning` after Verify; record its accepted Plan, Implement, Verify, and applicable cumulative evidence in the artifacts. Keep historical observations and episodes visible without treating unresolved bookkeeping as an automatic Close veto.
 
+## Record blocks and verification results
+
+`scripts/lifecycle-journal.mjs` records the events `stage-boundary.mjs` does not own: a real wait and the Verify result. Run `node scripts/lifecycle-journal.mjs --help` for the flag list; do not read the script or the journal to learn the format. Every call takes `--workstream-id <id> --repository-root <git-root> --stage <stage> --activity <activity> --source <recorder> --idempotency-key <stable key>`. The key is yours to choose; a retry with the same key returns the original receipt, and a changed retry fails. `--artifact` takes a workstream-relative path and records its digest.
+
+```sh
+node scripts/lifecycle-journal.mjs stage-blocked --workstream-id traceable-corrections --repository-root /path/to/repo --stage Verify --activity verification --source verify --idempotency-key wait-ci --block-id ci --reason "Waiting on CI"
+node scripts/lifecycle-journal.mjs stage-unblocked --workstream-id traceable-corrections --repository-root /path/to/repo --stage Verify --activity verification --source verify --idempotency-key wait-ci-done --block-id ci
+node scripts/lifecycle-journal.mjs verification-completed --workstream-id traceable-corrections --repository-root /path/to/repo --stage Verify --activity verification --source verify --idempotency-key verify-attempt-1 --verification-status passed --artifact verify/validation.md
+node scripts/lifecycle-journal.mjs validate --workstream-id traceable-corrections --repository-root /path/to/repo
+```
+
+`--verification-status` takes `passed`, `failed`, or `blocked`, matching the report verdict; only `passed` marks the open Verify attempt as passing. `verification-completed` must carry `--stage Verify`. Record the actual result, and record a later Verify of changed work with a new key. `validate` writes nothing; it reports validity and the reduced state.
+
 ## Stage feedback
 
 Ask once per completed attempt, just before `exit`:
@@ -33,4 +46,4 @@ Ask once per completed attempt, just before `exit`:
 
 Offer `smooth`, `some-friction`, `rough`, and `skip`. Use the structured-question capability in [capabilities.md](capabilities.md), or plain text if unavailable. For `some-friction` or `rough`, accept one optional sentence. Pass `skip` as `--feedback skipped`. The rating and note stay in the workstream's `feedback/` folder, which syncs with the developer's artifact store. Only coverage status reaches the lifecycle journal. Feedback or sync failure never blocks stage work.
 
-When Implement ends without a live developer, use `--feedback pending` and continue to Verify. At Verify entry, ask the deferred Implement question once if interaction is available; otherwise leave it pending. The command records host and session when available. It derives idempotency keys, links events, and returns receipts; never invent keys or write JSONL by hand. `scripts/lifecycle-journal.mjs` records blocks and `verification-completed` when available. The Verify report is authoritative even if that journal write fails.
+When Implement ends without a live developer, use `--feedback pending` and continue to Verify. At Verify entry, ask the deferred Implement question once if interaction is available; otherwise leave it pending. The command records host and session when available. It derives idempotency keys, links events, and returns receipts; never invent keys or write JSONL by hand. The Verify report is authoritative even if the `verification-completed` write fails.

@@ -92,10 +92,29 @@ const OPTION_NAMES = new Map([
 ]);
 
 const usage = `usage: lifecycle-journal.mjs <validate|mutation> --workstream-id <id> [options]
-mutations: ${Object.keys(COMMANDS).join(", ")}`;
+
+Run it; do not read it. Every mutation needs --workstream-id, --repository-root <git-root>,
+--stage <Scope|Plan|Implement|Verify|Close>, --activity <owning activity>, --source <recorder>,
+and --idempotency-key <stable key>. Rerunning with the same key returns the original receipt.
+Optional on any mutation: --artifact <workstream-relative evidence path>, --occurred-at <ISO>.
+
+common mutations:
+  stage-blocked           --block-id <id> --reason <text>
+  stage-unblocked         --block-id <id>
+  verification-completed  --verification-status passed|failed|blocked   (stage must be Verify)
+  validate                reports journal validity and reduced state; writes nothing
+
+example:
+  node lifecycle-journal.mjs verification-completed --workstream-id <id> --repository-root <git-root> \\
+    --stage Verify --activity verification --source verify --idempotency-key verify-attempt-1 \\
+    --verification-status passed --artifact verify/validation.md
+
+Stage entry, accepted artifacts, stage exit, and findings belong to stage-boundary.mjs.
+all mutations: ${Object.keys(COMMANDS).join(", ")}`;
 
 function parseArguments(arguments_) {
   const [command, ...rest] = arguments_;
+  if (command === "--help" || command === "-h") return { command: "help" };
   if (command !== "validate" && !COMMANDS[command]) throw new Error(usage);
   const options = { command, evidenceRefs: [], linkedEventIds: [], linkedAttemptIds: [],
     linkedArtifactEventIds: [], reusableEvidence: [], invalidatedEvidence: [], rerunChecks: [] };
@@ -137,6 +156,10 @@ async function main() {
   let options;
   try {
     options = parseArguments(process.argv.slice(2));
+    if (options.command === "help") {
+      process.stdout.write(`${usage}\n`);
+      return;
+    }
     const repositoryRoot = resolve(options.repositoryRoot ?? process.cwd());
     const workstreamDirectory = options.journalPath
       ? undefined
