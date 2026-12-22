@@ -10,6 +10,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -354,11 +355,17 @@ test("after the maintainer commits the intake, release succeeds and the skill se
   assert.equal(manifest(target).commit, head);
   assert.equal(read(target, "skills/scope/scripts/work.mjs"), SCRIPT.replace("one = 1", "one = 100").replace("eight = 1", "eight = 800"));
   assert.equal(read(target, "skills/scope/references/new.md"), "added by the team\n");
-  // The ignored test file was shown to the maintainer by intake; the release removes it.
-  assert.equal(existsSync(join(target, "skills/scope/scripts/team.test.mjs")), false);
-  assert.deepEqual(result.json.deleted, ["skills/scope/scripts/team.test.mjs"]);
+  // Intake listed the teammate's test file as ignored: a release never carries
+  // tests, so it is neither an edit nor deleted.
+  assert.equal(read(target, "skills/scope/scripts/team.test.mjs"), "// a test someone put in the skill set\n");
+  assert.deepEqual(result.json.deleted, []);
   const status = myflow(["skillset", "status", "--from", target]);
   assert.equal(status.json.edited, false);
+  // The next release goes ahead on the manifest and still keeps it.
+  write(source, "skills/scope/SKILL.md", "---\nname: scope\n---\nScope, changed again.\n");
+  commit(source);
+  assert.equal(released(source, target).json.basis, "manifest");
+  assert.ok(existsSync(join(target, "skills/scope/scripts/team.test.mjs")));
 });
 
 test("a maintainer may decline an edit that intake brought in; release then replaces it", () => {
@@ -416,8 +423,9 @@ test("--base bootstraps a skill set that has no manifest", () => {
   const result = released(source, target);
   assert.equal(read(target, "skills/scope/SKILL.md"), "---\nname: scope\n---\nScope, edited by the team.\n");
   assert.equal(read(target, "skills/myflow/SKILL.md"), "---\nname: myflow\n---\nRoute, changed in the repository.\n");
-  assert.equal(existsSync(join(target, "skills/scope/scripts/work.test.mjs")), false);
-  assert.deepEqual(result.json.deleted, ["skills/scope/scripts/work.test.mjs"]);
+  // The hand-copied test file is not released and not deleted.
+  assert.ok(existsSync(join(target, "skills/scope/scripts/work.test.mjs")));
+  assert.deepEqual(result.json.deleted, []);
   assert.deepEqual(Object.keys(manifest(target).files).sort(), RELEASED_PATHS);
   assert.equal(read(target, "skillset.json"), "{\"name\":\"myflow\"}\n");
 
@@ -473,4 +481,105 @@ test("release refuses a folder that is not a MyFlow clone, and usage errors exit
   assert.equal(myflow(["skillset", "status", "--bogus"]).status, 2);
   const usage = myflow(["bogus"]);
   for (const group of ["release", "intake", "skillset"]) assert.match(usage.stderr, new RegExp(`^  ${group}\\b`, "m"));
+});
+
+// CR-001: a release writes and deletes only inside the skill set. Links in the
+// skill set are reported as edits and never read, written or deleted through.
+
+/** A folder outside the skill set that a link points at, with a snapshot to compare. */
+function victim() {
+  const root = folder("victim");
+  write(root, "precious.txt", "precious\n");
+  write(root, "SKILL.md", "not a skill; someone's file\n");
+  return root;
+}
+
+test("a file link in the skill set is never written through", () => {
+  const source = clone();
+  const target = skillSet();
+  released(source, target);
+  const outside = victim();
+  const before = snapshot(outside);
+  unlinkSync(join(target, "skills/scope/SKILL.md"));
+  symlinkSync(join(outside, "SKILL.md"), join(target, "skills/scope/SKILL.md"));
+
+  // The link is an edit, and intake does not read through it.
+  const status = myflow(["skillset", "status", "--from", target]);
+  assert.equal(status.status, 0, status.stdout + status.stderr);
+  assert.deepEqual(status.json.edits, [{ path: "skills/scope/SKILL.md", change: "changed" }]);
+  const intake = myflow(["intake", "--from", target], { cwd: source });
+  assert.equal(intake.status, 0, intake.stdout + intake.stderr);
+  assert.equal(read(source, "skills/scope/SKILL.md"), CLONE_FILES["skills/scope/SKILL.md"]);
+  assert.deepEqual(intake.json.conflicted.map(({ path }) => path), ["skills/scope/SKILL.md"]);
+  assert.equal(git(source, "status", "--short"), "");
+
+  const result = myflow(["release", "--to", target], { cwd: source });
+  assert.equal(result.status, 1, result.stdout);
+  assert.equal(result.json.error.code, "NOT_REGULAR");
+  assert.deepEqual(snapshot(outside), before);
+  assert.equal(readFileSync(join(outside, "SKILL.md"), "utf8"), "not a skill; someone's file\n");
+});
+
+test("a skills folder link in the skill set is never written or deleted through", () => {
+  const source = clone();
+  const target = skillSet();
+  released(source, target);
+  const outside = victim();
+  cpSync(join(target, "skills"), outside, { recursive: true });
+  rmSync(join(target, "skills"), { recursive: true });
+  symlinkSync(outside, join(target, "skills"));
+  const before = snapshot(outside);
+
+  const intake = myflow(["intake", "--from", target], { cwd: source });
+  assert.equal(intake.status, 0, intake.stdout + intake.stderr);
+  assert.equal(git(source, "status", "--short"), "");
+  write(source, "skills/scope/SKILL.md", "---\nname: scope\n---\nChanged.\n");
+  git(source, "rm", "--quiet", "-r", "skills/scope/old");
+  commit(source);
+  const result = myflow(["release", "--to", target], { cwd: source });
+  assert.equal(result.status, 1, result.stdout);
+  assert.equal(result.json.error.code, "NOT_REGULAR");
+  assert.deepEqual(snapshot(outside), before);
+  assert.ok(existsSync(join(outside, "precious.txt")));
+});
+
+test("a nested folder link in the skill set is reported, not followed", () => {
+  const source = clone();
+  const target = skillSet();
+  released(source, target);
+  const outside = victim();
+  rmSync(join(target, "skills/scope/old"), { recursive: true });
+  symlinkSync(outside, join(target, "skills/scope/old"));
+  const before = snapshot(outside);
+
+  const status = myflow(["skillset", "status", "--from", target]);
+  assert.equal(status.status, 0, status.stdout + status.stderr);
+  assert.deepEqual(status.json.edits, [
+    { path: "skills/scope/old", change: "added" },
+    { path: "skills/scope/old/notes.md", change: "removed" },
+  ]);
+  const intake = myflow(["intake", "--from", target], { cwd: source });
+  assert.equal(intake.status, 0, intake.stdout + intake.stderr);
+  assert.equal(git(source, "status", "--short"), "");
+  const result = myflow(["release", "--to", target], { cwd: source });
+  assert.equal(result.status, 1, result.stdout);
+  assert.equal(result.json.error.code, "NOT_REGULAR");
+  assert.deepEqual(snapshot(outside), before);
+});
+
+test("a release from a clone behind the skill set's release warns and goes ahead", () => {
+  const source = clone();
+  const first = git(source, "rev-parse", "HEAD");
+  write(source, "skills/scope/SKILL.md", "---\nname: scope\n---\nNewer.\n");
+  commit(source);
+  const target = skillSet();
+  released(source, target);
+
+  git(source, "checkout", "--quiet", "-b", "stale", first);
+  const result = released(source, target);
+  assert.equal(result.json.basis, "manifest");
+  assert.equal(result.json.warnings.length, 1);
+  assert.match(result.json.warnings[0], /not an ancestor|not in this clone's history/);
+  assert.match(result.stderr, /warning: /);
+  assert.equal(manifest(target).commit, first);
 });

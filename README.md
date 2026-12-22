@@ -74,7 +74,7 @@ Cursor reads the portable Agent Plugins manifest (`plugin.json`) at the reposito
 
 `.cursor-plugin/marketplace.json` is Cursor's manifest for a repository that ships several plugins at once. MyFlow is a single plugin, so it does not need one.
 
-To skip the marketplace, copy the skills you want from `skills/` into `.cursor/skills/` in your project instead.
+To skip the marketplace, copy the skills you want from `skills/` into `.cursor/skills/` in your project instead. A project copy runs the global `myflow` command, so its artifacts go to the home store. To keep them in the checkout, run `myflow artifacts init --location checkout` in that repository.
 
 ### Pi
 
@@ -98,22 +98,24 @@ Neither ships its own skill installer. Both read a plain `skills/` tree, so the 
 npx skills add don-smith/myflow
 ```
 
-That CLI is third party. To avoid it, copy the skill directories by hand instead: into `.kilo/skills/` or `~/.kilo/skills/` for Kilo Code, or into `~/.config/opencode/skills/` or the project's `.opencode/skills/` for OpenCode. Both also read `.agents/skills/`, so one copy there serves them together.
+That CLI is third party. To avoid it, copy the skill directories by hand instead: into `.kilo/skills/` or `~/.kilo/skills/` for Kilo Code, or into `~/.config/opencode/skills/` or the project's `.opencode/skills/` for OpenCode. Both also read `.agents/skills/`, so one copy there serves them together. A copy inside a project runs the global `myflow` command, so its artifacts go to the home store. To keep them in the checkout, run `myflow artifacts init --location checkout` in that repository.
 
 Kilo Code invokes a skill by name; OpenCode uses `/scope`.
 
 ### Put `myflow` on the PATH after a plugin or package install
 
-Skills run MyFlow's shared scripts through the `myflow` command, so the command must be on the PATH. A Cloudless skill set install gets it from setup. After a plugin or package install, run setup from the folder the plugin or package was installed into:
+Skills run MyFlow's shared scripts through the `myflow` command, so the command must be on the PATH. A Cloudless skill set install gets it from setup. After a plugin or package install, run setup with `--no-links` from the folder the plugin or package was installed into:
 
 ```bash
-node <install folder>/skills/myflow/scripts/cli.mjs setup
+node <install folder>/skills/myflow/scripts/cli.mjs setup --no-links
 myflow doctor
 ```
 
-A Claude Code plugin moves to a new folder with each plugin version. After each plugin update, run setup again from the new folder. Until you do, `doctor` reports that the `myflow` command runs an old version. An `npm install -g` of this package also puts `myflow` on the PATH, through `package.json` `bin`.
+`--no-links` writes only the `myflow` command and the configuration. The plugin or package already gives your agent the skills, so setup links nothing into `~/.claude/skills` or `~/.agents/skills`, and your agent loads each skill once. Setup records the choice in `~/.myflow/config/myflow.json`, and `doctor` then reports `links.*` as `ok`. Setup does not record a plugin or package folder as the skill set folder.
 
-Setup also links the skills into `~/.claude/skills` and `~/.agents/skills`. An agent that loads the plugin and those links sees every skill twice, and `doctor` reports the plugin under `installs.*`. Add `--dry-run` to see what setup would write before it writes anything, and `--agent claude` or `--agent agents` to link into one folder only.
+A Claude Code plugin moves to a new folder with each plugin version. After each plugin update, run the same setup command again from the new folder. Until you do, `doctor` reports that the `myflow` command runs an old version. If you ran setup without `--no-links` before, the rerun repoints its own links to the new folder, and `doctor` warns under `installs.*` that the agent loads MyFlow twice; its fix is to remove those links. An `npm install -g` of this package also puts `myflow` on the PATH, through `package.json` `bin`.
+
+Add `--dry-run` to see what setup would write before it writes anything.
 
 ## First use in a repository
 
@@ -154,6 +156,14 @@ Only allowlisted paths are pushed: per-repository workstreams (including stage f
 | `myflow artifacts pull` | Restores remote files missing locally. Never overwrites a local file. |
 
 Run them as `myflow artifacts <command>` after installing, or `node skills/myflow/scripts/cli.mjs artifacts <command>` from a checkout. Every command prints one JSON object.
+
+### Let your agent reach the artifact store
+
+The home store is under `~/.myflow`, outside the repository, so each agent needs permission to write there. `myflow doctor` checks this under `access.claude` and `access.codex`, and gives the exact setting to add.
+
+- **Claude Code** (`access.claude`): add `~/.myflow` to `permissions.additionalDirectories` in `~/.claude/settings.json`, as in [Claude Code](#claude-code).
+- **Codex** (`access.codex`): allow your MyFlow home and the network in `~/.codex/config.toml`, as in [Codex](#codex).
+- **Pi and other agents** (`access.other`) keep no setting that `doctor` can read, so the check is always `unknown`. If an agent asks before it writes outside the repository, allow `~/.myflow` in that agent's own settings.
 
 ## Repository stories
 
@@ -228,7 +238,7 @@ The last two rows are a real limitation, not an oversight. If you run Kilo Code 
 | `myflow journal <validate\|event command> …` | Validates a lifecycle journal, or records the events `stage` does not own. |
 | `myflow artifacts <init\|sync\|import\|pull\|status> …` | Manages the artifact store. See [Where artifacts live](#where-artifacts-live). |
 | `myflow version` | Prints the installed version and commit, and whether the release was edited. |
-| `myflow setup [--bin <directory>] [--agent claude\|agents]... [--dry-run]` | Links the skills into agent folders, writes the `myflow` command and records the skill set folder. |
+| `myflow setup [--bin <directory>] [--agent claude\|agents]... [--no-links] [--dry-run]` | Links the skills into agent folders, writes the `myflow` command and records the skill set folder. `--no-links` writes only the command and the configuration, for a plugin or package install. |
 | `myflow doctor [--cwd <directory>]` | Reports whether this machine is ready, with a fix for each problem. Exits with status 1 when a check fails. |
 | `myflow release --to <skill set folder> [--cwd <clone>]` | Releases a clone into a skill set folder. |
 | `myflow intake --from <skill set folder> [--base <commit>] [--cwd <clone>]` | Brings skill set edits into a clone for review. |
@@ -248,7 +258,7 @@ Run them in a clean clone, or pass `--cwd <clone>`. They act on the clone that h
 myflow release --to <skill set folder>
 ```
 
-Release needs a clean working tree. It copies every tracked file under `skills/`, except tests (`*.test.*`), and copies `skillset/README.md` to the skill set's `README.md`. It deletes the files the previous release carried that this release does not. It writes `skills/myflow/release.json`:
+Release needs a clean working tree. It copies every tracked file under `skills/`, except tests (`*.test.*`), and copies `skillset/README.md` to the skill set's `README.md`. It deletes the files the previous release carried that this release does not, and nothing else: a test file someone put in the skill set stays. It writes each file to a temporary name and renames it into place. It writes `skills/myflow/release.json`:
 
 ```json
 {
@@ -271,6 +281,10 @@ A release never overwrites edits that intake has not brought in. Release goes ah
 
 Otherwise release refuses with status 1, lists the files and names the `intake` command to run. Nothing is written.
 
+Release and intake never follow a link in the skill set. A link, or any entry that is not a regular file or folder, counts as an edit. Intake lists it under `conflicted` and does not read it. Release refuses with `NOT_REGULAR` until the entry is replaced or removed, because writing there could reach outside the skill set.
+
+If the skill set was released from a commit that is not an ancestor of the clone's `HEAD`, release still goes ahead, and warns in `warnings` and on stderr: the clone may be behind, and the release may roll back changes. Check that the clone is up to date.
+
 ### Bring team edits into the clone
 
 ```bash
@@ -286,7 +300,7 @@ Intake needs a clean working tree, and it never commits. Its base is the commit 
 - If only the skill set changed it, intake takes the skill set's version, including additions and deletions.
 - If both changed it, intake runs `git merge-file`. Overlapping changes leave conflict markers labelled `clone`, `base` and `skill set`.
 
-The JSON result lists `taken`, `merged`, `conflicted`, `ignored` and a `skipped` count. `ignored` names skill set files that a release never carries, such as tests. Review the result with `git diff`, resolve any conflicts and run `npm test`. To decline a taken or merged file, restore it with `git restore <path>`. To decline a file intake added, delete it. Commit what you keep, then release again.
+The JSON result lists `taken`, `merged`, `conflicted`, `ignored` and a `skipped` count. `ignored` names skill set files that a release never carries, such as tests. They are not edits, and release leaves them in place. Review the result with `git diff`, resolve any conflicts and run `npm test`. To decline a taken or merged file, restore it with `git restore <path>`. To decline a file intake added, delete it. Commit what you keep, then release again.
 
 Intake records the skill set files it read in the clone's Git folder, at `$(git rev-parse --git-path myflow-intake.json)`. That record is what lets release accept a skill set whose edits you merged, reworked or declined. Release removes the record after use. Any change to the skill set after intake makes the record stale, and release refuses again.
 

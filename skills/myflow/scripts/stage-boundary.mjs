@@ -10,7 +10,7 @@
  * order, because both are derived here.
  *
  * Usage: every subcommand takes the same four flags, and each line below adds its own.
- *   stage-boundary.mjs <enter|accept|exit|return|correct|slice>
+ *   myflow stage <enter|accept|exit|return|correct|slice>
  *                      --stage <S> --activity <a> --workstream <id> --repository-root <git-root>
  *
  *   enter  [--label <activity label>] [--feedback <answer> [--note <sentence>]]
@@ -1022,7 +1022,7 @@ const VALUE_FLAGS = new Map([
   ["--design-basis", "designArtifactEventId"],
 ]);
 
-const usage = `usage: stage-boundary.mjs <enter|accept|exit|return|correct|slice|approve-audit-gap> --workstream <id> --stage <stage> --activity <activity> --repository-root <git-root> [options]
+const usage = `usage: myflow stage <enter|accept|exit|return|correct|slice|approve-audit-gap> --workstream <id> --stage <stage> --activity <activity> --repository-root <git-root> [options]
   enter  [--label <activity label>] [--new-attempt] [--feedback <answer> [--note <sentence>]]
   accept --artifact <repository-relative path>
   exit   --feedback <${FEEDBACK_ANSWERS.join("|")}> [--note <sentence>] [--terminal-reason <${TERMINAL_REASONS.join("|")}>]

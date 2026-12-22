@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
@@ -55,8 +55,8 @@ function check(m, id, options = {}) {
   });
 }
 
-function run(m, { nodeVersion, cwd = m.project } = {}) {
-  return doctor({ root: m.skillSet, cwd, env: m.env, ...(nodeVersion ? { nodeVersion } : {}) });
+function run(m, { nodeVersion, cwd = m.project, root = m.skillSet } = {}) {
+  return doctor({ root, cwd, env: m.env, ...(nodeVersion ? { nodeVersion } : {}) });
 }
 
 function assertProblem(found, status, detail) {
@@ -211,4 +211,72 @@ test("the CLI exits 1 when a check fails and rejects unknown arguments", () => {
   assert.equal(result.status, 1);
   assert.equal(JSON.parse(result.stdout).ok, false);
   assert.equal(m.myflow(["doctor", "--bogus"]).status, 2);
+});
+
+test("a dangling or folder link in the skill set does not stop doctor or version", async () => {
+  const m = readyMachine();
+  symlinkSync(join(m.scratch, "missing"), join(m.skillSet, "skills", "scope", "dangling.md"));
+  symlinkSync(m.scratch, join(m.skillSet, "skills", "scope", "folder"));
+  const found = await check(m, "version");
+  assertProblem(found, "warn", /dangling\.md \(added\)/);
+  const version = m.myflow(["version"]);
+  assert.equal(version.status, 0, version.stderr);
+  assert.equal(JSON.parse(version.stdout).edited, true);
+});
+
+const PLUGIN_ID = "myflow@myflow";
+
+/** A Claude Code plugin install of MyFlow: a package folder in the plugin cache, and its entry. */
+function pluginMachine(version = "4.0.1") {
+  const m = createMachine("myflow-doctor-plugin-");
+  machines.push(m);
+  m.plugin = (pluginVersion) => {
+    const root = join(m.home, ".claude", "plugins", "cache", "myflow", "myflow", pluginVersion);
+    cpSync(join(m.skillSet, "skills"), join(root, "skills"), { recursive: true });
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "myflow", version: pluginVersion }));
+    writeFileSync(join(root, "README.md"), "# MyFlow\n");
+    writeFileSync(join(m.home, ".claude", "plugins", "installed_plugins.json"), JSON.stringify({
+      version: 2,
+      plugins: { [PLUGIN_ID]: [{ scope: "user", version: pluginVersion, installPath: root }] },
+    }));
+    return root;
+  };
+  mkdirSync(join(m.home, ".claude", "plugins"), { recursive: true });
+  m.pluginRoot = m.plugin(version);
+  m.bin = join(m.home, ".local", "bin");
+  m.env.PATH = `${m.bin}:${m.tools}`;
+  writeFileSync(join(m.home, ".claude", "settings.json"), JSON.stringify({
+    permissions: { additionalDirectories: ["~/.myflow"] },
+  }));
+  m.project = m.repository();
+  const mapFolder = join(m.home, ".myflow", "repositories", "github.com", "acme", "project");
+  mkdirSync(mapFolder, { recursive: true });
+  writeFileSync(join(mapFolder, "repository-map.md"), "# map\n");
+  m.setupFrom = (root, args = []) => spawnSync(process.execPath, [join(root, "skills", "myflow", "scripts", "cli.mjs"), "setup", ...args], {
+    cwd: m.scratch, env: m.env, encoding: "utf8",
+  });
+  return m;
+}
+
+test("a wrapper-only setup from a plugin passes doctor with no duplicate warning", async () => {
+  const m = pluginMachine();
+  const setup = m.setupFrom(m.pluginRoot, ["--no-links"]);
+  assert.equal(setup.status, 0, setup.stdout + setup.stderr);
+  const report = await doctor({ root: m.pluginRoot, cwd: m.project, env: m.env });
+  for (const entry of report.checks) assert.ok(["ok", "unknown"].includes(entry.status), JSON.stringify(entry));
+  assert.equal(report.ok, true);
+  assert.match(report.checks.find(({ id }) => id === "links.claude").detail, /plugin|no links/i);
+
+  const result = spawnSync("myflow", ["doctor", "--cwd", m.project], { cwd: m.scratch, env: m.env, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test("links beside a plugin warn once, and the fix removes the links rather than the plugin", async () => {
+  const m = pluginMachine();
+  const setup = m.setupFrom(m.pluginRoot);
+  assert.equal(setup.status, 0, setup.stdout + setup.stderr);
+  const found = await check(m, "installs.claude", { root: m.pluginRoot });
+  assertProblem(found, "warn", /myflow@myflow/);
+  assert.match(found.fix, /remove the (MyFlow )?links/i);
+  assert.doesNotMatch(found.fix, /uninstall/i);
 });

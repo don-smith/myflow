@@ -93,7 +93,7 @@ const OPTION_NAMES = new Map([
   ["--capability", "capability"],
 ]);
 
-const usage = `usage: lifecycle-journal.mjs <validate|mutation> --workstream-id <id> [options]
+const usage = `usage: myflow journal <validate|mutation> --workstream-id <id> [options]
 
 Run it; do not read it. Every mutation needs --workstream-id, --repository-root <git-root>,
 --stage <Scope|Plan|Implement|Verify|Close>, --activity <owning activity>, --source <recorder>,
@@ -107,11 +107,11 @@ common mutations:
   validate                reports journal validity and reduced state; writes nothing
 
 example:
-  node lifecycle-journal.mjs verification-completed --workstream-id <id> --repository-root <git-root> \\
+  myflow journal verification-completed --workstream-id <id> --repository-root <git-root> \\
     --stage Verify --activity verification --source verify --idempotency-key verify-attempt-1 \\
     --verification-status passed --artifact verify/validation.md
 
-Stage entry, accepted artifacts, stage exit, and findings belong to stage-boundary.mjs.
+Stage entry, accepted artifacts, stage exit, and findings belong to myflow stage.
 all mutations: ${Object.keys(COMMANDS).join(", ")}`;
 
 function parseArguments(arguments_) {

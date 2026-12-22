@@ -35,16 +35,18 @@ A repository-local map remains authoritative and compatible. Follow its tracking
 
 Run `myflow doctor --cwd <git-root>` before any other MyFlow command. It prints one JSON report. Each check has an `id`, a `status` (`ok`, `warn`, `fail` or `unknown`), a `detail` and a `fix`.
 
-- If the shell cannot find `myflow`, run `node <myflow skill folder>/scripts/cli.mjs setup` once. `<myflow skill folder>` is the installed `myflow` skill folder, beside this skill. Then run `myflow doctor` again.
+- If the shell cannot find `myflow`, run `node <myflow skill folder>/scripts/cli.mjs setup` once. `<myflow skill folder>` is the installed `myflow` skill folder, beside this skill. When that folder belongs to a plugin or package install rather than a skill set, add `--no-links`: the plugin or package already gives the agent its skills, so setup writes only the `myflow` command and the configuration. Then run `myflow doctor` again.
 - If `myflow` is still not found, run `node <myflow skill folder>/scripts/cli.mjs doctor` instead. Give the person the fix from its `command.path` check: setup has written the command, and only the PATH is missing.
 - For each `fail` check, show the person its `detail` and `fix`, and ask them to apply the fix. Do not apply a fix that changes their agent settings or shell profile yourself.
 - Report each `warn` check and continue. A `warn` from `repository.map` is expected when this repository has no map yet.
 
-Do not run `setup` when `myflow` is already on the PATH. Setup links skill folders into agent folders. A person who installs MyFlow another way decides whether they want that.
+Do not run `setup` when `myflow` is already on the PATH. Setup links skill folders into agent folders. A person who installs MyFlow another way decides whether they want that. After a plugin update, `command.wrapper` reports that `myflow` runs an old version; its fix reruns setup from the new folder, with `--no-links` when setup ran that way before.
 
 ### 2. Resolve and preserve existing knowledge
 
 Start at the Git root and run `discover`. Record its selected path in all frontmatter. If `found`, read that map and every named applicable instruction file. Preserve confirmed entries; correct only evidence-disproved entries.
+
+A project copy of the skills (skill folders copied into the repository) runs the same global `myflow` command, so its artifacts go to the home store like any other install. If the person wants them in the checkout, run `myflow artifacts init --location checkout --cwd <git-root>` in step 5.
 
 If no map exists, run `target`. Use its `mapPath` as the preferred writable location; create its parent only after discovery and developer decisions are complete. Do not create a tracked local map merely because `.myflow/` is available. The exception is a repository-only install: when `discover` reports `storeMode: "checkout"` with `storeFallback: false` and MyFlow's scripts live inside this repository, offer to write the map at `.myflow/repository-map.md` so it travels with the repository. The explicit `--map <path>` option is only for approved exceptional locations. A non-Git or malformed-origin diagnostic is actionable: ask for a valid repository or an explicit override; do not invent a fallback.
 

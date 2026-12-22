@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
   readlinkSync,
+  rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
@@ -212,4 +214,79 @@ test("the wrapper runs myflow version", () => {
   const result = spawnSync(wrapperPath(m), ["version"], { cwd: m.scratch, env: m.env, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), JSON.parse(m.myflow(["version"]).stdout));
+});
+
+test("a symlinked configuration is written through its real path and stays a link", () => {
+  const m = machine();
+  const real = join(m.scratch, "dotfiles", "myflow.json");
+  mkdirSync(join(m.scratch, "dotfiles"));
+  writeFileSync(real, JSON.stringify({ artifacts: { location: "home", remote: "none" } }));
+  mkdirSync(join(m.home, ".myflow", "config"), { recursive: true });
+  symlinkSync(real, configPath(m));
+
+  assert.equal(setup(m).status, 0);
+  assert.ok(lstatSync(configPath(m)).isSymbolicLink(), "the configuration is still a link");
+  assert.equal(readlinkSync(configPath(m)), real);
+  assert.deepEqual(JSON.parse(readFileSync(real, "utf8")), {
+    artifacts: { location: "home", remote: "none" },
+    skillSet: { folder: m.skillSet },
+  });
+});
+
+/** A plugin install: a package folder in the agent's plugin cache. */
+function plugin(m, version) {
+  const root = join(m.home, ".claude", "plugins", "cache", "myflow", "myflow", version);
+  cpSync(join(m.skillSet, "skills"), join(root, "skills"), { recursive: true });
+  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "myflow", version }));
+  return root;
+}
+
+function setupFrom(m, root, args = []) {
+  const result = spawnSync(process.execPath, [join(root, "skills", "myflow", "scripts", "cli.mjs"), "setup", ...args], {
+    cwd: m.scratch,
+    env: m.env,
+    encoding: "utf8",
+  });
+  return { ...result, report: JSON.parse(result.stdout) };
+}
+
+for (const removed of [true, false]) {
+  test(`a rerun from a new plugin version repoints setup's own links (old version ${removed ? "removed" : "kept"})`, () => {
+    const m = machine();
+    const first = plugin(m, "4.0.1");
+    assert.equal(setupFrom(m, first).status, 0);
+    const second = plugin(m, "4.0.2");
+    if (removed) rmSync(first, { recursive: true });
+
+    const rerun = setupFrom(m, second);
+    assert.equal(rerun.status, 0, rerun.stdout);
+    assert.equal(rerun.report.ok, true);
+    assert.equal(rerun.report.actions.filter(({ action }) => action === "conflict").length, 0);
+    assert.equal(rerun.report.actions.filter(({ action }) => action === "relink").length, m.skillNames.length * 2);
+    for (const folder of [claudeSkills(m), sharedSkills(m)]) {
+      for (const name of m.skillNames) assert.equal(readlinkSync(join(folder, name)), join(second, "skills", name));
+    }
+  });
+}
+
+test("--no-links writes only the wrapper and the configuration, and records the choice", () => {
+  const m = machine();
+  const root = plugin(m, "4.0.1");
+  const { status, report } = setupFrom(m, root, ["--no-links"]);
+  assert.equal(status, 0, JSON.stringify(report));
+  assert.equal(existsSync(claudeSkills(m)), false);
+  assert.equal(existsSync(sharedSkills(m)), false);
+  assert.ok(readFileSync(wrapperPath(m), "utf8").includes(join(root, "skills", "myflow", "scripts", "cli.mjs")));
+  // A plugin folder is not a skill set folder, so it is not recorded as one.
+  assert.deepEqual(JSON.parse(readFileSync(configPath(m), "utf8")), { skillSet: { links: false } });
+  assert.deepEqual(new Set(report.actions.map(({ action }) => action)), new Set(["write-wrapper", "write-config"]));
+
+  // From a skill set, --no-links still records the folder.
+  const fromSkillSet = setup(m, ["--no-links"]);
+  assert.equal(fromSkillSet.status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(configPath(m), "utf8")), { skillSet: { links: false, folder: m.skillSet } });
+  // A later run with links forgets the choice.
+  assert.equal(setup(m).status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(configPath(m), "utf8")), { skillSet: { folder: m.skillSet } });
+  assertLinked(m, claudeSkills(m));
 });

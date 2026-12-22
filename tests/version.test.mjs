@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -96,6 +96,25 @@ test("an edited release lists changed, added and removed files", () => {
     { path: "skills/myflow/scripts/cli.mjs", change: "removed" },
     { path: "skills/scope/SKILL.md", change: "changed" },
     { path: "skills/scope/references/new.md", change: "added" },
+  ]);
+});
+
+test("links in a release are edits and are never followed, even when dangling or to a folder", () => {
+  const root = releasedSkillSet();
+  const outside = folder("outside");
+  write(outside, "SKILL.md", "outside\n");
+  rmSync(join(root, "skills/scope/SKILL.md"));
+  symlinkSync(join(outside, "SKILL.md"), join(root, "skills/scope/SKILL.md"));
+  symlinkSync(join(outside, "missing"), join(root, "skills/scope/dangling.md"));
+  symlinkSync(outside, join(root, "skills/scope/folder"));
+  write(root, "skills/scope/scope.test.mjs", "// tests are never released, so never edits\n");
+
+  const version = resolveVersion({ skillsRoot: join(root, "skills") });
+  assert.equal(version.edited, true);
+  assert.deepEqual(version.editedFiles, [
+    { path: "skills/scope/SKILL.md", change: "changed" },
+    { path: "skills/scope/dangling.md", change: "added" },
+    { path: "skills/scope/folder", change: "added" },
   ]);
 });
 

@@ -11,7 +11,7 @@ Verify execution against the supplied accepted plan. This is Stage 4; it consume
 ## Rehydrate and inputs
 
 1. Require a plan path, or locate the authoritative plan from the current `workstream.md`; do not search legacy flat artifact directories.
-2. Run the resolver from the installed MyFlow package: `myflow map discover --cwd <git-root>`. Read its selected map when found.
+2. Run the repository-map resolver through the `myflow` command: `myflow map discover --cwd <git-root>`. Read its selected map when found.
 3. Read the plan, `workstream.md`, implementation checkpoint/phase commits, linked design evidence, and current Git state. Record the resolved map path.
 4. Derive the report path as `<workstream-root>/<workstream-id>/verify/<timestamp>_<topic>.md` and a separate review-artifact path in the same directory.
 

@@ -9,8 +9,8 @@
  * `checkout`).
  *
  * Usage:
- *   node resolve-repository-map.mjs discover [--cwd <directory>] [--map <path>]
- *   node resolve-repository-map.mjs target [--cwd <directory>] [--map <path>]
+ *   myflow map discover [--cwd <directory>] [--map <path>]
+ *   myflow map target [--cwd <directory>] [--map <path>]
  */
 import { existsSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -23,7 +23,7 @@ import {
 } from "./lib/repository-context.mjs";
 
 const usage =
-  "usage: resolve-repository-map.mjs <discover|target> [--cwd <directory>] [--map <path>]";
+  "usage: myflow map <discover|target> [--cwd <directory>] [--map <path>]";
 
 function parseArguments(arguments_) {
   const [mode, ...rest] = arguments_;

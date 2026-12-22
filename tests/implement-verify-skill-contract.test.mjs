@@ -83,13 +83,13 @@ test("Implement delegates every phase through a fresh context", async () => {
   }
 });
 
-test("MyFlow skills resolve repository maps from their installed package", async () => {
+test("MyFlow skills resolve repository maps through the myflow command", async () => {
   const implement = await read("skills/implement/SKILL.md");
 
   assert.doesNotMatch(implement, /node skills\/myflow\/scripts\/resolve-repository-map\.mjs/);
   assert.doesNotMatch(implement, /node \.\.\//);
   assert.match(implement, /`myflow map discover --cwd <git-root>`/);
-  assert.match(implement, /installed MyFlow package/i);
+  assert.doesNotMatch(implement, /installed MyFlow package/i);
 });
 
 test("failed Verify creates one bounded corrective phase after original phases complete", async () => {

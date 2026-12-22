@@ -4,14 +4,23 @@
  *
  * 1. Link each skill folder (`<root>/skills/<name>`) into every chosen agent
  *    skill folder from `agent-folders.mjs`. A link that already points at the
- *    same folder is kept. Any other entry with that name is a conflict: it is
- *    reported and never replaced.
+ *    same folder is kept. A link into another MyFlow's `skills/<name>` (one
+ *    that holds `skills/myflow/scripts/cli.mjs`, or one that no longer
+ *    resolves), such as setup's own link into an older plugin version, is
+ *    repointed. Any other entry with that name is a conflict: it is reported
+ *    and never replaced.
  * 2. Report stale links: links into `<root>/skills/` whose skill is gone.
  *    They are not removed.
  * 3. Write the `myflow` wrapper into the bin folder (default `~/.local/bin`).
  *    A `myflow` that does not carry the wrapper marker is never replaced.
  * 4. Record `skillSet.folder` in the MyFlow configuration, keeping every
  *    other key.
+ *
+ * With `links: false` (`--no-links`), for agents that load MyFlow from a
+ * plugin or package, setup skips steps 1 and 2 and records
+ * `skillSet.links: false`. It then records `skillSet.folder` only when `root`
+ * is a skill set, not a plugin or package folder (one with a `package.json`).
+ * A later run with links removes `skillSet.links`.
  *
  * The result lists every action. With `dryRun` nothing is written, and the
  * actions say what a real run would do.
@@ -29,11 +38,11 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { AGENT_FOLDER_IDS, agentSkillFolders, userHome } from "./agent-folders.mjs";
-import { myflowConfigPath } from "./myflow-home.mjs";
+import { myflowConfigPath, myflowHome } from "./myflow-home.mjs";
 
 /** The comment that marks a `myflow` wrapper as one setup wrote and may replace. */
 export const WRAPPER_MARKER = "myflow-setup-wrapper";
@@ -53,9 +62,16 @@ export function defaultBinFolder(env = process.env) {
   return join(userHome(env), ".local", "bin");
 }
 
-/** The MyFlow home for `env`: `MYFLOW_HOME`, else `~/.myflow` under `HOME`. */
-export function myflowHomeFor(env = process.env) {
-  return env.MYFLOW_HOME ? resolve(env.MYFLOW_HOME) : join(userHome(env), ".myflow");
+/**
+ * Whether `root` is a plugin, package or clone folder rather than a skill set:
+ * it holds a `package.json` named `myflow`. A released skill set has none.
+ */
+export function isPackageRoot(root) {
+  try {
+    return JSON.parse(readFileSync(join(root, "package.json"), "utf8")).name === "myflow";
+  } catch {
+    return false;
+  }
 }
 
 /** The names of the skills in `root`: folders under `skills/` that hold a `SKILL.md`. */
@@ -115,14 +131,27 @@ function sameFolder(path, target) {
 }
 
 /**
+ * Whether a link written as `target` for the skill `name` points into another
+ * MyFlow: `<other root>/skills/<name>`, where the other root holds MyFlow's
+ * CLI, or no longer exists (a removed plugin version).
+ */
+function isMyflowSkillLink(target, name) {
+  if (basename(target) !== name || basename(dirname(target)) !== "skills") return false;
+  const otherRoot = dirname(dirname(target));
+  return !existsSync(target) || existsSync(cliPath(otherRoot));
+}
+
+/**
  * Inspects one agent skill folder against the skills in `root`. Returns
- * `{ linked, missing, conflicts, stale }`: names already linked here, names
- * with no entry, `{ name, path, target? }` entries that belong to something
- * else, and `{ name, path, target }` links into `root` whose skill is gone.
+ * `{ linked, missing, outdated, conflicts, stale }`: names already linked
+ * here, names with no entry, `{ name, path, target }` links into another
+ * MyFlow that setup repoints, `{ name, path, target? }` entries that belong to
+ * something else, and `{ name, path, target }` links into `root` whose skill
+ * is gone.
  */
 export function inspectSkillFolder(folder, root, names = skillNames(root)) {
   const skillsFolder = join(root, "skills");
-  const result = { linked: [], missing: [], conflicts: [], stale: [] };
+  const result = { linked: [], missing: [], outdated: [], conflicts: [], stale: [] };
   for (const name of names) {
     const path = join(folder, name);
     const target = join(skillsFolder, name);
@@ -136,6 +165,7 @@ export function inspectSkillFolder(folder, root, names = skillNames(root)) {
     if (entry.isSymbolicLink()) {
       const written = linkTarget(path);
       if (written === target || sameFolder(path, target)) result.linked.push(name);
+      else if (isMyflowSkillLink(written, name)) result.outdated.push({ name, path, target: written });
       else result.conflicts.push({ name, path, target: written });
     } else {
       result.conflicts.push({ name, path });
@@ -157,6 +187,27 @@ export function inspectSkillFolder(folder, root, names = skillNames(root)) {
     }
   }
   return result;
+}
+
+/** Replaces the link at `path` with one to `target`, without following the old link. */
+function relink(path, target) {
+  const temporary = `${path}.${process.pid}.tmp`;
+  symlinkSync(target, temporary, "dir");
+  renameSync(temporary, path);
+}
+
+/** The file a write to `path` should replace: the link's target when `path` is a link. */
+function writablePath(path) {
+  try {
+    if (!lstatSync(path).isSymbolicLink()) return path;
+  } catch {
+    return path;
+  }
+  try {
+    return realpathSync(path);
+  } catch {
+    return linkTarget(path);
+  }
 }
 
 function writeAtomically(path, text, mode) {
@@ -182,12 +233,14 @@ function readConfig(path) {
 /**
  * Runs setup. `root` defaults to this skill set, `env` supplies `HOME`, the
  * Codex home and `MYFLOW_HOME`, `agents` limits the agent folders (ids from
- * `AGENT_FOLDER_IDS`), and `bin` moves the wrapper.
+ * `AGENT_FOLDER_IDS`), `bin` moves the wrapper, and `links: false` writes
+ * only the wrapper and the configuration.
  *
- * Returns `{ ok, dryRun, root, actions }`. `ok` is false when an entry was
- * refused. Each action is `{ action, path, ... }`, where `action` is `link`,
- * `keep`, `conflict`, `stale`, `write-wrapper`, `keep-wrapper`,
- * `refuse-wrapper`, `write-config`, `keep-config` or `refuse-config`.
+ * Returns `{ ok, dryRun, root, links, actions }`. `ok` is false when an entry
+ * was refused. Each action is `{ action, path, ... }`, where `action` is
+ * `link`, `keep`, `relink`, `conflict`, `stale`, `write-wrapper`,
+ * `keep-wrapper`, `refuse-wrapper`, `write-config`, `keep-config` or
+ * `refuse-config`.
  */
 export function setup({
   root = skillSetRoot(),
@@ -195,11 +248,12 @@ export function setup({
   agents = AGENT_FOLDER_IDS,
   bin = defaultBinFolder(env),
   dryRun = false,
+  links = true,
 } = {}) {
   const actions = [];
   const names = skillNames(root);
 
-  for (const folder of agentSkillFolders(env).filter(({ id }) => agents.includes(id))) {
+  for (const folder of agentSkillFolders(env).filter(({ id }) => links && agents.includes(id))) {
     const found = inspectSkillFolder(folder.path, root, names);
     for (const name of names) {
       const path = join(folder.path, name);
@@ -213,6 +267,11 @@ export function setup({
         }
         actions.push({ action: "link", agentFolder: folder.id, path, target });
       }
+    }
+    for (const { name, path, target: existingTarget } of found.outdated) {
+      const target = join(root, "skills", name);
+      if (!dryRun) relink(path, target);
+      actions.push({ action: "relink", agentFolder: folder.id, path, target, existingTarget });
     }
     for (const { path, target } of found.conflicts) {
       actions.push({
@@ -253,7 +312,7 @@ export function setup({
     actions.push({ action: "write-wrapper", path: wrapperPath, cli: cliPath(root) });
   }
 
-  const configPath = myflowConfigPath(myflowHomeFor(env));
+  const configPath = myflowConfigPath(myflowHome(env));
   let config;
   try {
     config = readConfig(configPath);
@@ -261,19 +320,27 @@ export function setup({
     actions.push({ action: "refuse-config", path: configPath, detail: `the configuration is not valid JSON (${error.message}); it was left unchanged` });
   }
   if (config) {
-    if (config.skillSet?.folder === root) {
-      actions.push({ action: "keep-config", path: configPath, skillSetFolder: root });
+    const existing = config.skillSet && typeof config.skillSet === "object" && !Array.isArray(config.skillSet) ? config.skillSet : {};
+    const skillSet = { ...existing };
+    // A wrapper-only setup from a plugin or package does not make that folder the skill set.
+    const recordFolder = links || !isPackageRoot(root);
+    if (recordFolder) skillSet.folder = root;
+    if (links) delete skillSet.links;
+    else skillSet.links = false;
+    const recorded = { ...(recordFolder ? { skillSetFolder: root } : {}), ...(links ? {} : { links: false }) };
+    if (JSON.stringify(skillSet) === JSON.stringify(existing) && config.skillSet !== undefined) {
+      actions.push({ action: "keep-config", path: configPath, ...recorded });
     } else {
-      const skillSet = config.skillSet && typeof config.skillSet === "object" && !Array.isArray(config.skillSet) ? config.skillSet : {};
-      config.skillSet = { ...skillSet, folder: root };
+      config.skillSet = skillSet;
       if (!dryRun) {
-        mkdirSync(dirname(configPath), { recursive: true });
-        writeAtomically(configPath, `${JSON.stringify(config, null, 2)}\n`, 0o600);
+        const destination = writablePath(configPath);
+        mkdirSync(dirname(destination), { recursive: true });
+        writeAtomically(destination, `${JSON.stringify(config, null, 2)}\n`, 0o600);
       }
-      actions.push({ action: "write-config", path: configPath, skillSetFolder: root });
+      actions.push({ action: "write-config", path: configPath, ...recorded });
     }
   }
 
   const refused = new Set(["conflict", "refuse-wrapper", "refuse-config"]);
-  return { ok: !actions.some(({ action }) => refused.has(action)), dryRun, root, actions };
+  return { ok: !actions.some(({ action }) => refused.has(action)), dryRun, root, links, actions };
 }

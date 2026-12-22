@@ -30,6 +30,21 @@
  * Otherwise it refuses, lists the files and names the `intake` command to run.
  * The last rule is also how a skill set made before releases existed (no
  * manifest) gets its first release: `intake --base <commit>`, then `release`.
+ *
+ * A release writes and deletes only inside the skill set folder:
+ *
+ * - It deletes only files that the accepted listing (the manifest, or the
+ *   intake record) holds. Tests are never in it, so a teammate's test file
+ *   stays.
+ * - It refuses (`NOT_REGULAR`) when the skill set holds a link or another
+ *   entry that is not a regular file or folder, such as `skills` itself as a
+ *   link, because writing there could reach outside the folder. Intake does
+ *   not read through such an entry either; it lists it as conflicted.
+ * - It writes each file to a temporary name and renames it into place.
+ *
+ * When the skill set was released from a commit that is not an ancestor of
+ * this clone's `HEAD`, the release still goes ahead and warns in `warnings`:
+ * the clone may be behind, and the release may roll changes back.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -51,15 +66,15 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 
-import { myflowConfigPath, readMyflowConfig } from "./myflow-home.mjs";
-import { myflowHomeFor } from "./setup.mjs";
+import { myflowConfigPath, myflowHome, readMyflowConfig } from "./myflow-home.mjs";
 import {
-  IGNORED_NAMES,
   RELEASE_MANIFEST_PATH,
   RELEASE_SCHEMA_VERSION,
   compareReleaseFiles,
+  isUnreleasedName,
   readReleaseManifest,
   releaseFileDigests,
+  scanReleaseRoot,
 } from "./version.mjs";
 
 /** The repository source of the skill set's `README.md`. */
@@ -68,8 +83,6 @@ export const SKILL_SET_README_SOURCE = "skillset/README.md";
 export const INTAKE_RECORD = "myflow-intake.json";
 export const PUBLISH_REMINDER =
   "Publishing is your decision: review this change on the Skill Sets page, and publish a revision when you are ready.";
-
-const TEST_FILE = /\.test\./;
 
 function failure(code, message, details = {}) {
   const error = new Error(message);
@@ -93,8 +106,7 @@ const byPath = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
 export function releasedPath(repositoryPath) {
   if (repositoryPath === SKILL_SET_README_SOURCE) return "README.md";
   if (!repositoryPath.startsWith("skills/") || repositoryPath === RELEASE_MANIFEST_PATH) return null;
-  const name = basename(repositoryPath);
-  return TEST_FILE.test(name) || IGNORED_NAMES.has(name) ? null : repositoryPath;
+  return isUnreleasedName(basename(repositoryPath)) ? null : repositoryPath;
 }
 
 /** The repository path a skill set path comes from. */
@@ -174,11 +186,27 @@ function isAncestor(root, ancestor, commit) {
   return spawnSync("git", ["merge-base", "--is-ancestor", ancestor, commit], { cwd: root, stdio: "ignore" }).status === 0;
 }
 
+function temporaryName(path) {
+  return `${path}.${process.pid}.tmp`;
+}
+
 function writeAtomically(path, text) {
   mkdirSync(dirname(path), { recursive: true });
-  const temporary = `${path}.${process.pid}.tmp`;
+  const temporary = temporaryName(path);
   writeFileSync(temporary, text);
   renameSync(temporary, path);
+}
+
+/** Copies `source` to a temporary name beside `destination`, then renames it over whatever is there. */
+function copyAtomically(source, destination) {
+  mkdirSync(dirname(destination), { recursive: true });
+  const temporary = temporaryName(destination);
+  copyFileSync(source, temporary);
+  renameSync(temporary, destination);
+}
+
+function describeSpecial(special) {
+  return special.map(({ path, kind }) => `${path} (${kind})`).join(", ");
 }
 
 /** Removes the now-empty folders above a deleted file, stopping at `stop`. */
@@ -204,24 +232,31 @@ export function release({ cwd = process.cwd(), to, now = new Date() }) {
 
   const sources = releaseSources(root);
   const digests = Object.fromEntries(Object.entries(sources).map(([path, source]) => [path, sha256(readFileSync(join(root, source)))]));
-  const current = releaseFileDigests(target.folder);
+  const scan = scanReleaseRoot(target.folder);
+  const current = scan.files;
   const manifest = readReleaseManifest(target.folder);
   const head = headCommit(root);
+  if (scan.special.length > 0) {
+    throw failure("NOT_REGULAR",
+      `The skill set at ${target.folder} holds entries that are not regular files or folders: ${describeSpecial(scan.special)}. A release could write or delete outside the skill set through them, so nothing was written. Replace each with a regular file or folder, or remove it, then release again.`,
+      { special: scan.special });
+  }
 
   let basis;
   let edits;
+  let listed;
   if (manifest) {
     edits = compareReleaseFiles(manifest.files, current);
-    if (edits.length === 0) basis = "manifest";
+    if (edits.length === 0) [basis, listed] = ["manifest", manifest.files];
   } else if (Object.keys(current).length === 0) {
-    basis = "empty";
+    [basis, listed] = ["empty", {}];
   } else {
     edits = compareReleaseFiles(digests, current);
-    if (edits.length === 0) basis = "matches-release";
+    if (edits.length === 0) [basis, listed] = ["matches-release", digests];
   }
   const record = readIntakeRecord(root);
   if (!basis && record?.from === target.real && compareReleaseFiles(record.files, current).length === 0 && isAncestor(root, record.head, head)) {
-    basis = "intake";
+    [basis, listed] = ["intake", record.files];
   }
   if (!basis) {
     const count = `${edits.length} ${edits.length === 1 ? "file" : "files"}`;
@@ -231,12 +266,14 @@ export function release({ cwd = process.cwd(), to, now = new Date() }) {
     { edits });
   }
 
-  for (const [path, source] of Object.entries(sources)) {
-    const destination = join(target.folder, path);
-    mkdirSync(dirname(destination), { recursive: true });
-    copyFileSync(join(root, source), destination);
+  const warnings = [];
+  if (manifest && !isAncestor(root, manifest.commit, head)) {
+    warnings.push(`The skill set was released from ${manifest.commit.slice(0, 12)}, which is not an ancestor of this clone's HEAD ${head.slice(0, 12)}. This release goes ahead, and may roll back changes made since that release; check that this clone is up to date.`);
   }
-  const deleted = Object.keys(current).filter((path) => !(path in sources)).sort(byPath);
+
+  for (const [path, source] of Object.entries(sources)) copyAtomically(join(root, source), join(target.folder, path));
+  // Only files the accepted listing holds are deleted; tests and anything else never released stay.
+  const deleted = Object.keys(current).filter((path) => !(path in sources) && path in listed).sort(byPath);
   for (const path of deleted) {
     unlinkSync(join(target.folder, path));
     removeEmptyParents(join(target.folder, path), target.folder);
@@ -266,6 +303,7 @@ export function release({ cwd = process.cwd(), to, now = new Date() }) {
     deleted,
     files: Object.keys(digests).length,
     manifest: manifestPath,
+    warnings,
     next: PUBLISH_REMINDER,
   };
 }
@@ -317,22 +355,30 @@ export function intake({ cwd = process.cwd(), from, base, now = new Date() }) {
     .filter((path) => releasedPath(path) !== null));
   const cloneFiles = new Set(zeroSeparated(git(root, ["ls-files", "-z", "--", "skills", SKILL_SET_README_SOURCE]))
     .filter((path) => releasedPath(path) !== null && existsSync(join(root, path))));
-  const skillSetDigests = releaseFileDigests(source.folder);
+  const scan = scanReleaseRoot(source.folder);
+  const skillSetDigests = scan.files;
+  const specialPaths = scan.special.map(({ path }) => repositoryPath(path));
+  const underSpecial = (path) => specialPaths.some((special) => path === special || path.startsWith(`${special}/`));
   const skillSetFiles = new Map();
-  const ignored = [];
+  const ignored = [...scan.unreleased];
   for (const path of Object.keys(skillSetDigests)) {
     const repository = repositoryPath(path);
+    if (underSpecial(repository)) continue;
     if (releasedPath(repository) === null) ignored.push(path);
     else skillSetFiles.set(repository, path);
   }
 
   const taken = [];
   const merged = [];
-  const conflicted = [];
+  // A link or special file in the skill set is never read; every path it covers is left as it is.
+  const conflicted = scan.special.map(({ path, kind }) => ({
+    path: repositoryPath(path),
+    reason: `a ${kind} in the skill set, not a regular file; it was not read, and release refuses until it is replaced or removed`,
+  }));
   let skipped = 0;
   const scratch = mkdtempSync(join(tmpdir(), "myflow-intake-"));
   try {
-    const paths = [...new Set([...baseFiles, ...cloneFiles, ...skillSetFiles.keys()])].sort(byPath);
+    const paths = [...new Set([...baseFiles, ...cloneFiles, ...skillSetFiles.keys()])].filter((path) => !underSpecial(path)).sort(byPath);
     for (const path of paths) {
       const baseBytes = baseFiles.has(path) ? execFileSync("git", ["cat-file", "blob", `${baseCommit}:${path}`], { cwd: root, maxBuffer: 64 * 1024 * 1024 }) : null;
       const clonePath = join(root, path);
@@ -412,7 +458,7 @@ export function intake({ cwd = process.cwd(), from, base, now = new Date() }) {
 export function skillSetStatus({ from, env = process.env }) {
   let folder = from;
   if (folder === undefined) {
-    const home = myflowHomeFor(env);
+    const home = myflowHome(env);
     let config;
     try {
       config = readMyflowConfig(home);

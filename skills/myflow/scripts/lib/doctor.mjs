@@ -13,12 +13,17 @@
  * | `command.wrapper`  | no `myflow`, or one that is not this skill set's              |                                             |
  * | `command.path`     | `myflow` does not resolve on the PATH                         |                                             |
  * | `links.<folder>`   | a skill is not linked, or its name is taken by another entry | a stale link into this skill set remains     |
- * | `installs.<agent>` |                                                               | a plugin or package install duplicates MyFlow |
+ * | `installs.<agent>` |                                                               | links and a plugin or package both load MyFlow |
  * | `config.file`      | the MyFlow configuration is missing or invalid                | it records another skill set                |
  * | `store.writable`   | the artifact store does not resolve, or is not writable       | the store fell back to the checkout         |
  * | `access.<agent>`   |                                                               | an agent may not reach the MyFlow home      |
  * | `version`          |                                                               | the release was edited, or is unknown       |
  * | `repository.map`   |                                                               | the repository has no map                   |
+ *
+ * Links are not needed when setup ran with `--no-links` (the configuration
+ * records `skillSet.links: false`), or when the folder's agents load MyFlow
+ * from a plugin or package and no MyFlow link is there: `links.<folder>` is
+ * then ok. `installs.<agent>` warns only when an agent has both.
  *
  * Everything that differs between machines is injectable: `root`, `cwd`,
  * `env` (`HOME`, the Codex home, `MYFLOW_HOME`, `PATH`, `SHELL`) and
@@ -37,10 +42,10 @@ import {
   piMyflowPackages,
   userHome,
 } from "./agent-folders.mjs";
-import { myflowConfigPath, repositoryStoreDirectory } from "./myflow-home.mjs";
+import { myflowConfigPath, myflowHome, readMyflowConfig, repositoryStoreDirectory } from "./myflow-home.mjs";
 import { resolveRepositoryContext } from "./repository-context.mjs";
 import { nodeVersionProblem } from "./runtime.mjs";
-import { cliPath, defaultBinFolder, inspectSkillFolder, myflowHomeFor, readWrapper, skillNames, skillSetRoot } from "./setup.mjs";
+import { cliPath, defaultBinFolder, inspectSkillFolder, isPackageRoot, readWrapper, skillNames, skillSetRoot } from "./setup.mjs";
 import { resolveVersion } from "./version.mjs";
 
 function check(id, status, detail, fix = "") {
@@ -75,8 +80,10 @@ function tilde(path, home) {
   return path === home ? "~" : path.startsWith(`${home}/`) ? `~/${path.slice(home.length + 1)}` : path;
 }
 
-function setupCommand(root) {
-  return `node "${cliPath(root)}" setup`;
+/** The setup command for `root`, with `--no-links` when setup last ran that way. */
+function setupCommand(root, env) {
+  const noLinks = readConfigQuietly(env)?.skillSet?.links === false;
+  return `node "${cliPath(root)}" setup${noLinks ? " --no-links" : ""}`;
 }
 
 /** The line that puts `bin` on the PATH, and the profile file it belongs in. */
@@ -113,7 +120,7 @@ function commandChecks(root, env) {
 
   if (!candidate) {
     checks.push(check("command.wrapper", "fail", `No myflow command is on the PATH or in ${bin}.`,
-      `Run \`${setupCommand(root)}\` to write the wrapper.`));
+      `Run \`${setupCommand(root, env)}\` to write the wrapper.`));
   } else {
     const wrapper = readWrapper(candidate);
     if (wrapper.kind === "wrapper" && wrapper.cli && realOrSelf(wrapper.cli) === expected) {
@@ -121,13 +128,13 @@ function commandChecks(root, env) {
     } else if (wrapper.kind === "wrapper") {
       checks.push(check("command.wrapper", "fail",
         `${candidate} runs ${wrapper.cli ?? "an unreadable path"}, not this skill set's ${cliPath(root)}.`,
-        `Run \`${setupCommand(root)}\` to point the wrapper at this skill set.`));
+        `Run \`${setupCommand(root, env)}\` to point the wrapper at this skill set.`));
     } else if (realOrSelf(candidate) === expected) {
       checks.push(check("command.wrapper", "ok", `${candidate} links to ${cliPath(root)}`));
     } else {
       checks.push(check("command.wrapper", "fail",
         `${candidate} was not written by setup and does not run this skill set.`,
-        `Remove or rename ${candidate}, then run \`${setupCommand(root)}\`. Or run setup with --bin <folder> for a folder earlier on your PATH.`));
+        `Remove or rename ${candidate}, then run \`${setupCommand(root, env)}\`. Or run setup with --bin <folder> for a folder earlier on your PATH.`));
     }
   }
 
@@ -138,86 +145,151 @@ function commandChecks(root, env) {
       profileLine(dirname(candidate), env)));
   } else {
     checks.push(check("command.path", "fail", "myflow does not resolve on the PATH.",
-      `Run \`${setupCommand(root)}\`. ${profileLine(bin, env)}`));
+      `Run \`${setupCommand(root, env)}\`. ${profileLine(bin, env)}`));
   }
   return checks;
 }
 
-function linkChecks(root, env) {
+/** The MyFlow plugin and package installs, by the agent folder whose agents they serve. */
+function pluginInstalls(env) {
+  const claude = claudeMyflowPlugins(env);
+  const pi = piMyflowPackages(env);
+  const codex = codexMyflowPlugins(env);
+  return { claude, pi, codex, byFolder: { claude: claude.found, agents: [...pi.found, ...codex.found] } };
+}
+
+function readConfigQuietly(env) {
+  try {
+    return readMyflowConfig(myflowHome(env));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Every agent skill folder, inspected against `root`. */
+function inspectFolders(root, env) {
+  const names = skillNames(root);
+  return agentSkillFolders(env).map((folder) => {
+    const found = folder.inUse ? inspectSkillFolder(folder.path, root, names) : undefined;
+    return { ...folder, found, hasLinks: Boolean(found && (found.linked.length > 0 || found.outdated.length > 0)) };
+  });
+}
+
+function linkChecks(root, env, folders, installs) {
   const names = skillNames(root);
   const home = userHome(env);
-  return agentSkillFolders(env).map((folder) => {
-    const id = `links.${folder.id}`;
-    const who = folder.agents.join(" and ");
-    if (!folder.inUse) return check(id, "ok", `Skipped: ${who} not found in this home folder.`);
-    const found = inspectSkillFolder(folder.path, root, names);
-    const where = tilde(folder.path, home);
+  const noLinks = readConfigQuietly(env)?.skillSet?.links === false;
+  return folders.map(({ id: folderId, agents, path, inUse, found, hasLinks }) => {
+    const id = `links.${folderId}`;
+    const who = agents.join(" and ");
+    if (!inUse) return check(id, "ok", `Skipped: ${who} not found in this home folder.`);
+    const where = tilde(path, home);
+    const myflowLinks = [...found.linked, ...found.outdated.map(({ name }) => name)];
+    if (noLinks) {
+      return hasLinks
+        ? check(id, "warn", `Setup ran with --no-links, but MyFlow links remain in ${where}: ${myflowLinks.join(", ")}.`,
+          `Remove those links from ${where} if a plugin or package gives ${who} MyFlow.`)
+        : check(id, "ok", `No links in ${where}: setup ran with --no-links.`);
+    }
+    const providers = installs.byFolder[folderId] ?? [];
+    if (providers.length > 0 && !hasLinks && found.conflicts.length === 0) {
+      return check(id, "ok", `No links in ${where}: ${who} load MyFlow from a plugin or package (${providers.join(", ")}).`);
+    }
     const problems = [];
     const fixes = [];
     if (found.missing.length > 0) {
       problems.push(`not linked in ${where}: ${found.missing.join(", ")}`);
-      fixes.push(`Run \`${setupCommand(root)}\`.`);
+      fixes.push(`Run \`${setupCommand(root, env)}\`.`);
+    }
+    if (found.outdated.length > 0) {
+      problems.push(`linked to another MyFlow: ${found.outdated.map(({ name, target }) => `${name} -> ${target}`).join(", ")}`);
+      fixes.push(`Run \`${setupCommand(root, env)}\` to repoint them.`);
     }
     if (found.conflicts.length > 0) {
       problems.push(`taken by another entry: ${found.conflicts.map(({ name, target }) => (target ? `${name} -> ${target}` : name)).join(", ")}`);
-      fixes.push(`Move or remove ${found.conflicts.map(({ path }) => tilde(path, home)).join(", ")}, then run \`${setupCommand(root)}\`.`);
+      fixes.push(`Move or remove ${found.conflicts.map(({ path: entry }) => tilde(entry, home)).join(", ")}, then run \`${setupCommand(root, env)}\`.`);
     }
     if (found.stale.length > 0) {
       problems.push(`stale links to skills this skill set no longer has: ${found.stale.map(({ name }) => name).join(", ")}`);
-      fixes.push(`Remove ${found.stale.map(({ path }) => tilde(path, home)).join(", ")}.`);
+      fixes.push(`Remove ${found.stale.map(({ path: entry }) => tilde(entry, home)).join(", ")}.`);
     }
     if (problems.length === 0) {
       return check(id, "ok", `All ${names.length} skills are linked in ${where} for ${who}, from ${join(root, "skills")}.`);
     }
-    const status = found.missing.length > 0 || found.conflicts.length > 0 ? "fail" : "warn";
+    const status = found.missing.length > 0 || found.outdated.length > 0 || found.conflicts.length > 0 ? "fail" : "warn";
     return check(id, status, `${who}: ${problems.join("; ")}.`, fixes.join(" "));
   });
 }
 
-function installChecks(env) {
+/**
+ * The fix for an agent that loads MyFlow both from links and from a plugin or
+ * package. When this MyFlow is itself a plugin or package, the links are the
+ * extra copy; when it is a skill set, either may go.
+ */
+function duplicateFix(root, where, uninstall) {
+  const removeLinks = `remove the MyFlow links from ${where}, and use \`setup --no-links\` when you run setup again`;
+  return isPackageRoot(root)
+    ? `Keep the plugin or package: ${removeLinks}. Then run \`myflow doctor\` again.`
+    : `Keep one copy: ${uninstall}, or keep the plugin or package and ${removeLinks}. Then run \`myflow doctor\` again.`;
+}
+
+function installChecks(root, env, folders, installs) {
   const home = userHome(env);
+  const linked = Object.fromEntries(folders.map(({ id, hasLinks, path }) => [id, { hasLinks, where: tilde(path, home) }]));
   const checks = [];
-  const claude = claudeMyflowPlugins(env);
-  checks.push(claude.found.length > 0
-    ? check("installs.claude", "warn",
-      `Claude Code also has the MyFlow plugin installed (${claude.found.join(", ")}), so it loads MyFlow twice.`,
-      `Uninstall it in Claude Code (\`claude plugin uninstall ${claude.found[0]}\`), then run \`myflow doctor\` again.`)
-    : check("installs.claude", "ok", claude.inUse ? "No MyFlow plugin in Claude Code." : "Skipped: Claude Code not found in this home folder."));
+  const { claude, pi, codex } = installs;
 
-  const pi = piMyflowPackages(env);
-  checks.push(pi.found.length > 0
-    ? check("installs.pi", "warn", `Pi also has a MyFlow package (${pi.found.join(", ")}), so it loads MyFlow twice.`,
-      `Remove ${pi.found.map((entry) => `"${entry}"`).join(", ")} from \`packages\` in ${tilde(pi.path, home)}.`)
-    : check("installs.pi", "ok", pi.inUse ? "No MyFlow package in Pi." : "Skipped: Pi not found in this home folder."));
+  if (claude.found.length > 0 && linked.claude?.hasLinks) {
+    checks.push(check("installs.claude", "warn",
+      `Claude Code has the MyFlow plugin (${claude.found.join(", ")}) and MyFlow links in ${linked.claude.where}, so it loads MyFlow twice.`,
+      duplicateFix(root, linked.claude.where, `uninstall the plugin (\`claude plugin uninstall ${claude.found[0]}\`)`)));
+  } else {
+    checks.push(check("installs.claude", "ok", !claude.inUse
+      ? "Skipped: Claude Code not found in this home folder."
+      : claude.found.length > 0 ? `Claude Code loads MyFlow from its plugin (${claude.found.join(", ")}) only.` : "No MyFlow plugin in Claude Code."));
+  }
 
-  const codex = codexMyflowPlugins(env);
+  if (pi.found.length > 0 && linked.agents?.hasLinks) {
+    checks.push(check("installs.pi", "warn",
+      `Pi has a MyFlow package (${pi.found.join(", ")}) and MyFlow links in ${linked.agents.where}, so it loads MyFlow twice.`,
+      duplicateFix(root, linked.agents.where, `remove ${pi.found.map((entry) => `"${entry}"`).join(", ")} from \`packages\` in ${tilde(pi.path, home)}`)));
+  } else {
+    checks.push(check("installs.pi", "ok", !pi.inUse
+      ? "Skipped: Pi not found in this home folder."
+      : pi.found.length > 0 ? `Pi loads MyFlow from its package (${pi.found.join(", ")}) only.` : "No MyFlow package in Pi."));
+  }
+
   if (!codex.checked) {
     checks.push(check("installs.codex", "unknown", `Not checked: Codex has no plugins folder at ${tilde(codex.path, home)}.`));
-  } else if (codex.found.length > 0) {
-    checks.push(check("installs.codex", "warn", `Codex also has a MyFlow plugin (${codex.found.map((path) => tilde(path, home)).join(", ")}).`,
-      "Uninstall the MyFlow plugin in Codex, then run `myflow doctor` again."));
+  } else if (codex.found.length > 0 && linked.agents?.hasLinks) {
+    checks.push(check("installs.codex", "warn",
+      `Codex has a MyFlow plugin (${codex.found.map((path) => tilde(path, home)).join(", ")}) and MyFlow links in ${linked.agents.where}, so it loads MyFlow twice.`,
+      duplicateFix(root, linked.agents.where, "uninstall the MyFlow plugin in Codex")));
   } else {
-    checks.push(check("installs.codex", "ok", "No MyFlow plugin in Codex."));
+    checks.push(check("installs.codex", "ok", codex.found.length > 0 ? "Codex loads MyFlow from its plugin only." : "No MyFlow plugin in Codex."));
   }
   return checks;
 }
 
 function configCheck(root, env) {
-  const path = myflowConfigPath(myflowHomeFor(env));
+  const path = myflowConfigPath(myflowHome(env));
   const shown = tilde(path, userHome(env));
   let config;
   try {
     config = JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
     return error.code === "ENOENT"
-      ? check("config.file", "fail", `${shown} does not exist.`, `Run \`${setupCommand(root)}\` to create it.`)
-      : check("config.file", "fail", `${shown} cannot be read as JSON: ${error.message}`, `Fix or remove ${shown}, then run \`${setupCommand(root)}\`.`);
+      ? check("config.file", "fail", `${shown} does not exist.`, `Run \`${setupCommand(root, env)}\` to create it.`)
+      : check("config.file", "fail", `${shown} cannot be read as JSON: ${error.message}`, `Fix or remove ${shown}, then run \`${setupCommand(root, env)}\`.`);
   }
   const folder = config?.skillSet?.folder;
   if (folder === root) return check("config.file", "ok", `${shown} records this skill set.`);
+  if (config?.skillSet?.links === false && folder === undefined && isPackageRoot(root)) {
+    return check("config.file", "ok", `${shown} records a wrapper-only setup (--no-links); MyFlow runs from ${root}.`);
+  }
   return check("config.file", "warn",
     folder ? `${shown} records the skill set ${folder}, not ${root}.` : `${shown} does not record a skill set folder.`,
-    `Run \`${setupCommand(root)}\` to record this skill set.`);
+    `Run \`${setupCommand(root, env)}\` to record this skill set.`);
 }
 
 function writableFolder(path) {
@@ -236,7 +308,7 @@ function writableFolder(path) {
 }
 
 async function storeCheck(root, cwd, env, inRepository) {
-  const home = myflowHomeFor(env);
+  const home = myflowHome(env);
   if (!inRepository) {
     return writableFolder(home)
       ? check("store.writable", "ok", `The MyFlow home ${home} is writable. Run doctor with --cwd <repository> to check a repository's store.`)
@@ -259,7 +331,7 @@ async function storeCheck(root, cwd, env, inRepository) {
 
 function accessChecks(root, env) {
   const home = userHome(env);
-  const target = myflowHomeFor(env);
+  const target = myflowHome(env);
   const shownTarget = tilde(target, home);
   const readme = join(root, "README.md");
   const checks = [];
@@ -298,7 +370,13 @@ function accessChecks(root, env) {
 }
 
 function versionCheck(root) {
-  const version = resolveVersion({ skillsRoot: join(root, "skills") });
+  let version;
+  try {
+    version = resolveVersion({ skillsRoot: join(root, "skills") });
+  } catch (error) {
+    return check("version", "warn", `The MyFlow version could not be read from ${root}: ${error.message}`,
+      "Check that the skill set folder holds only regular files and folders, then run `myflow doctor` again.");
+  }
   const commit = version.commit ? version.commit.slice(0, 12) : "unknown";
   if (version.source === "release" && version.edited) {
     const count = version.editedFiles.length;
@@ -315,7 +393,7 @@ function versionCheck(root) {
 function mapCheck(cwd, env, context) {
   if (!context) return check("repository.map", "ok", `Skipped: ${cwd} is not in a Git repository. Use --cwd <repository> to check one.`);
   const local = join(context.root, ".myflow", "repository-map.md");
-  const global = join(repositoryStoreDirectory(context.identity, myflowHomeFor(env)), "repository-map.md");
+  const global = join(repositoryStoreDirectory(context.identity, myflowHome(env)), "repository-map.md");
   const found = [local, global].find((path) => existsSync(path));
   return found
     ? check("repository.map", "ok", `The repository map for ${context.root} is ${found}.`)
@@ -337,11 +415,13 @@ export async function doctor({
     context = undefined;
   }
 
+  const folders = inspectFolders(root, env);
+  const installs = pluginInstalls(env);
   const checks = [
     ...runtimeChecks(nodeVersion, env),
     ...commandChecks(root, env),
-    ...linkChecks(root, env),
-    ...installChecks(env),
+    ...linkChecks(root, env, folders, installs),
+    ...installChecks(root, env, folders, installs),
     configCheck(root, env),
     await storeCheck(root, directory, env, context !== undefined),
     ...accessChecks(root, env),

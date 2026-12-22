@@ -29,10 +29,17 @@
  * `releaseFileDigests()` gives the same listing for a folder as it is now,
  * and `compareReleaseFiles()` the difference, so `release`, `intake`,
  * `doctor` and `skillset status` all judge edits the same way.
+ *
+ * The listing never follows a link. A link or any other entry that is not a
+ * regular file or folder (`README.md` or `skills` included) is listed under
+ * its own path with a digest no file can have, so it shows as an edit, and
+ * `scanReleaseRoot()` names it in `special`. Tests (`*.test.*`) are never
+ * released, so they are not edits either; `scanReleaseRoot()` names them in
+ * `unreleased`.
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -44,32 +51,91 @@ export const RELEASE_MANIFEST_PATH = "skills/myflow/release.json";
 // their presence is not an edit.
 export const IGNORED_NAMES = new Set([".DS_Store", "Thumbs.db"]);
 
+const TEST_FILE = /\.test\./;
+
+/** Whether a release never carries a file with this name: tests and operating-system files. */
+export function isUnreleasedName(name) {
+  return IGNORED_NAMES.has(name) || TEST_FILE.test(name);
+}
+
 const defaultSkillsRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
 function sha256(path) {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
-function walk(root, relative, into) {
-  const folder = join(root, relative);
-  for (const entry of readdirSync(folder, { withFileTypes: true })) {
+function kindOf(stats) {
+  if (stats.isSymbolicLink()) return "link";
+  if (stats.isDirectory()) return "folder";
+  if (stats.isFile()) return "file";
+  return "special file";
+}
+
+/** The digest listed for an entry that is not a regular file or folder: never a SHA-256. */
+function specialDigest(kind) {
+  return `not-a-regular-file:${kind}`;
+}
+
+function walk(root, relative, scan) {
+  for (const entry of readdirSync(join(root, relative), { withFileTypes: true })) {
     if (IGNORED_NAMES.has(entry.name)) continue;
     const path = `${relative}/${entry.name}`;
-    if (entry.isDirectory()) walk(root, path, into);
-    else if (path !== RELEASE_MANIFEST_PATH) into[path] = sha256(join(root, path));
+    const kind = kindOf(entry);
+    if (kind === "folder") walk(root, path, scan);
+    else if (kind !== "file") {
+      scan.files[path] = specialDigest(kind);
+      scan.special.push({ path, kind });
+    } else if (path === RELEASE_MANIFEST_PATH) continue;
+    else if (TEST_FILE.test(entry.name)) scan.unreleased.push(path);
+    else scan.files[path] = sha256(join(root, path));
   }
-  return into;
+}
+
+function lstatOrNull(path) {
+  try {
+    return lstatSync(path);
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+/**
+ * Everything under `releaseRoot` that a release covers, read without
+ * following links: `{ files, special, unreleased }`. `files` maps each path
+ * to its digest (see the module comment), `special` lists `{ path, kind }`
+ * for links and other entries that are not regular files or folders, and
+ * `unreleased` lists the tests a release never carries.
+ */
+export function scanReleaseRoot(releaseRoot) {
+  const scan = { files: {}, special: [], unreleased: [] };
+  const readme = lstatOrNull(join(releaseRoot, "README.md"));
+  if (readme) {
+    const kind = kindOf(readme);
+    if (kind === "file") scan.files["README.md"] = sha256(join(releaseRoot, "README.md"));
+    else {
+      scan.files["README.md"] = specialDigest(kind);
+      scan.special.push({ path: "README.md", kind });
+    }
+  }
+  const skills = lstatOrNull(join(releaseRoot, "skills"));
+  if (skills) {
+    const kind = kindOf(skills);
+    if (kind === "folder") walk(releaseRoot, "skills", scan);
+    else {
+      scan.files.skills = specialDigest(kind);
+      scan.special.push({ path: "skills", kind });
+    }
+  }
+  return scan;
 }
 
 /**
  * The digest of every file a release covers in `releaseRoot`, as they are now:
- * `README.md` and everything under `skills/`, except the manifest.
+ * `README.md` and everything under `skills/`, except the manifest and tests.
  */
 export function releaseFileDigests(releaseRoot) {
-  const files = {};
-  if (existsSync(join(releaseRoot, "README.md"))) files["README.md"] = sha256(join(releaseRoot, "README.md"));
-  if (existsSync(join(releaseRoot, "skills"))) walk(releaseRoot, "skills", files);
-  return files;
+  return scanReleaseRoot(releaseRoot).files;
 }
 
 /** Files that differ between a manifest's `files` and current digests, sorted by path. */

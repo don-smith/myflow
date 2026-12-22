@@ -71,12 +71,6 @@ const AGENT_SYNTAX_EXCEPTIONS = new Map([
 ]);
 
 /**
- * A stage skill runs `../myflow/scripts/<script>` with its own skill folder as the working
- * directory, so the path resolves against the skill folder wherever the Markdown file sits.
- */
-const MYFLOW_SCRIPT_PATH = /^\.\.\/myflow\/scripts\//;
-
-/**
  * Rule 6: a skill reaches the shared scripts through the `myflow` command on the PATH, never
  * through `node ../`, because a `../` path depends on the agent's working folder and on how
  * the skill folder was installed or linked.
@@ -304,8 +298,6 @@ function resolveReference(token, { skillDirectory, fileDirectory, repositoryRoot
   let absolute;
   if (candidate.startsWith("skills/")) {
     absolute = resolve(repositoryRootPath, candidate);
-  } else if (MYFLOW_SCRIPT_PATH.test(candidate)) {
-    absolute = resolve(skillDirectory, candidate);
   } else if (candidate.startsWith("./") || candidate.startsWith("../")) {
     absolute = resolve(fileDirectory, candidate);
   } else if (BUNDLE_DIRECTORIES.has(candidate.split("/")[0])) {
@@ -753,36 +745,6 @@ test("rule 4 catches the unbraced Claude Code spellings", async (t) => {
   const keys = new Set((await lintSkillTree(scratch, options)).map((violation) => `${violation.rule}: ${violation.key}`));
   assert.ok(keys.has("rule4-agent-syntax: skills/clean-stage/SKILL.md: agent-specific syntax: $CLAUDE_"));
   assert.ok(keys.has("rule4-agent-syntax: skills/clean-stage/SKILL.md: agent-specific syntax: .claude/"));
-});
-
-test("rule 2 resolves ../myflow/scripts/ against the skill folder from a nested reference", async (t) => {
-  const scratch = await mkdtemp(join(tmpdir(), "myflow-skill-structure-"));
-  t.after(() => rm(scratch, { recursive: true, force: true }));
-  await cp(cleanFixture, scratch, { recursive: true });
-
-  await mkdir(join(scratch, "skills", "myflow", "scripts"), { recursive: true });
-  await writeFile(join(scratch, "skills", "myflow", "scripts", "stage-boundary.mjs"), "export {};\n");
-  await mkdir(join(scratch, "skills", "clean-stage", "references"), { recursive: true });
-  await writeFile(
-    join(scratch, "skills", "clean-stage", "references", "boundary.md"),
-    [
-      "# Boundary",
-      "",
-      "Run `../myflow/scripts/stage-boundary.mjs` from the skill folder.",
-      "Run `../myflow/scripts/absent.mjs` from the skill folder.",
-      "Read `../templates/absent.md` next to this reference.",
-      "",
-    ].join("\n"),
-  );
-
-  const rule2 = (await lintSkillTree(scratch, { core: ["clean-stage", "clean-support"], parked: ["parked-example"] }))
-    .filter((violation) => violation.rule === RULES.references)
-    .map((violation) => violation.key)
-    .sort();
-  assert.deepEqual(rule2, [
-    "skills/clean-stage/references/boundary.md: missing reference: skills/clean-stage/templates/absent.md",
-    "skills/clean-stage/references/boundary.md: missing reference: skills/myflow/scripts/absent.mjs",
-  ]);
 });
 
 test("rule 4 permits .myflow/workstreams only in the artifact contract reference", async (t) => {

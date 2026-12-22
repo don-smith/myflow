@@ -5,10 +5,12 @@ import { dirname, join, resolve } from "node:path";
 /**
  * The MyFlow home holds machine-local configuration and the personal store.
  * `MYFLOW_HOME` overrides the default `~/.myflow`, for tests and for separate
- * work and personal profiles.
+ * work and personal profiles. `~` is `HOME` from `env` when it is set. This is
+ * the one resolver of the MyFlow home; every module asks it.
  */
 export function myflowHome(env = process.env) {
-  return env.MYFLOW_HOME ? resolve(env.MYFLOW_HOME) : join(homedir(), ".myflow");
+  if (env.MYFLOW_HOME) return resolve(env.MYFLOW_HOME);
+  return join(env.HOME ? resolve(env.HOME) : homedir(), ".myflow");
 }
 
 export function myflowConfigPath(home = myflowHome()) {

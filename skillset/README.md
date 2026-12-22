@@ -37,6 +37,8 @@ Your agent reads the skills through the links, so a new revision reaches every a
 
 If an agent also has MyFlow installed as a plugin or a package, it loads every skill twice. `doctor` reports this under `installs.claude`, `installs.pi` and `installs.codex`. Remove the plugin or the package, then run `myflow doctor` again.
 
+Setup repoints a link into another MyFlow folder's `skills/<name>`, such as one it made earlier into an old plugin version, to this skill set. Any other entry with a skill's name stays a conflict.
+
 ### Read the doctor report
 
 `myflow doctor` prints one JSON report and exits with status 1 when any check is `fail`. Each check has an `id`, a `status` (`ok`, `warn`, `fail` or `unknown`), a `detail` and a `fix`.
@@ -46,7 +48,7 @@ If an agent also has MyFlow installed as a plugin or a package, it loads every s
 | `runtime.node`, `runtime.git` | Node.js 24 or later, and Git on the PATH |
 | `command.wrapper`, `command.path` | `myflow` runs this skill set, and its folder is on the PATH |
 | `links.claude`, `links.agents` | Every skill is linked into each agent folder in use, with no conflicts and no stale links |
-| `installs.claude`, `installs.pi`, `installs.codex` | No plugin or package install of MyFlow in the same agent |
+| `installs.claude`, `installs.pi`, `installs.codex` | No agent loads MyFlow both through these links and from a plugin or package install |
 | `config.file` | `~/.myflow/config/myflow.json` exists and records this skill set |
 | `store.writable` | The artifact store resolves and is writable |
 | `access.claude`, `access.codex`, `access.other` | Each agent may reach the MyFlow home |

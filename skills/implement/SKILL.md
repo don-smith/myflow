@@ -11,7 +11,7 @@ Execute only an accepted plan. The orchestrator works autonomously through every
 
 ## Rehydrate
 
-1. Run the resolver from the installed MyFlow package, not from the target checkout: `myflow map discover --cwd <git-root>`. Read the selected map when found.
+1. Run the repository-map resolver through the `myflow` command: `myflow map discover --cwd <git-root>`. Read the selected map when found.
 2. Read the accepted plan, `workstream.md`, linked design/specialist evidence, and `git status --short`.
 3. Confirm the plan is `ready`, identify the first incomplete phase or an authorized corrective phase, and record the resolver-selected map path in the implementation checkpoint.
 
