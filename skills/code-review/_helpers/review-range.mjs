@@ -343,8 +343,11 @@ let patchFd;
 try {
 	patchFd = openSync(patchPath, "w");
 	const writeLabel = (label) => writeSync(patchFd, `# code-review: ${label}\n`);
+	// Explicit prefixes keep the patch in the standard `a/` and `b/` form whatever the
+	// user's Git config says (`diff.mnemonicPrefix`, `diff.noprefix`, `diff.srcPrefix`).
 	const streamDiff = (args, acceptedStatuses = [0]) => {
-		const child = spawnSync("git", ["diff", "--no-ext-diff", "--binary", "-U30", ...args], {
+		const prefixes = ["--src-prefix=a/", "--dst-prefix=b/"];
+		const child = spawnSync("git", ["diff", "--no-ext-diff", "--binary", "-U30", ...prefixes, ...args], {
 			stdio: ["ignore", patchFd, "ignore"],
 		});
 		if (child.error || !acceptedStatuses.includes(child.status)) {

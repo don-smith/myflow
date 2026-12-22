@@ -738,3 +738,42 @@ test("valid scope with no changed files is reported as empty", () => {
 		rmSync(repo, { recursive: true, force: true });
 	}
 });
+
+test("patch evidence keeps standard a/ and b/ prefixes under diff.mnemonicPrefix", () => {
+	const repo = createRepoWithRemote();
+	const configDir = mkdtempSync(join(tmpdir(), "review-range-config-"));
+	try {
+		const globalConfig = join(configDir, "gitconfig");
+		writeFileSync(globalConfig, "[diff]\n\tmnemonicPrefix = true\n");
+		git(repo, ["checkout", "-qb", "feature"]);
+		writeFileSync(join(repo, "committed.txt"), "feature commit\n");
+		git(repo, ["add", "committed.txt"]);
+		git(repo, ["commit", "-qm", "feature"]);
+		writeFileSync(join(repo, "staged.txt"), "staged\n");
+		git(repo, ["add", "staged.txt"]);
+		writeFileSync(join(repo, "base.txt"), "unstaged\n");
+		writeFileSync(join(repo, "untracked.txt"), "untracked\n");
+
+		const env = { GIT_CONFIG_GLOBAL: globalConfig };
+		const mnemonic = execFileSync("git", ["diff", "--no-ext-diff"], {
+			cwd: repo,
+			encoding: "utf-8",
+			env: { ...process.env, ...env },
+		});
+		assert.match(mnemonic, /diff --git i\/base\.txt w\/base\.txt/, "the fixture config must turn mnemonic prefixes on");
+
+		const output = runHelper(repo, "all", { env });
+		const patch = patchEvidence(output);
+
+		assert.match(output, /scope_status:\s+ready/);
+		for (const file of ["committed.txt", "staged.txt", "base.txt", "untracked.txt"]) {
+			const escaped = file.replace(".", "\\.");
+			assert.match(patch, new RegExp(`^diff --git a/${escaped} b/${escaped}$`, "m"));
+		}
+		assert.doesNotMatch(patch, /^diff --git [ciwo]\//m);
+		assert.doesNotMatch(patch, /^(?:---|\+\+\+) [ciwo]\//m);
+	} finally {
+		rmSync(configDir, { recursive: true, force: true });
+		rmSync(repo, { recursive: true, force: true });
+	}
+});
