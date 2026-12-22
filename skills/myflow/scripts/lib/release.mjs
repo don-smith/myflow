@@ -46,7 +46,10 @@
  * tracked link or submodule among the released paths (`skills`, `skillset`,
  * `skillset/README.md` or anything under `skills/` a release carries) makes
  * both refuse with `NOT_REGULAR`, because a release would copy whatever it
- * points at and intake would write through it.
+ * points at and intake would write through it. Intake writes a path the
+ * clone does not track only when nothing is there and the folder above it is
+ * inside the clone; otherwise, as with an ignored link, it lists the path as
+ * conflicted and leaves it alone.
  *
  * When the skill set was released from a commit that is not an ancestor of
  * this clone's `HEAD`, the release still goes ahead and warns in `warnings`:
@@ -253,6 +256,41 @@ function removeEmptyParents(path, stop) {
 }
 
 /**
+ * Why intake must not write `path`, which the clone does not track: an entry
+ * the clone ignores is already there, or the nearest existing folder above it
+ * leads outside the clone. Null when the write stays inside the clone.
+ */
+function untrackedWriteProblem(root, path) {
+  const target = join(root, path);
+  try {
+    const entry = lstatSync(target);
+    const kind = entry.isSymbolicLink() ? "a link" : entry.isDirectory() ? "a folder" : "a file";
+    return `${kind} the clone does not track is already at this path`;
+  } catch (error) {
+    if (error.code !== "ENOENT") return `the path could not be checked (${error.code})`;
+  }
+  let folder = dirname(target);
+  while (folder !== root) {
+    try {
+      lstatSync(folder);
+      break;
+    } catch (error) {
+      if (error.code !== "ENOENT") return `${folder} could not be checked (${error.code})`;
+      folder = dirname(folder);
+    }
+  }
+  let real;
+  try {
+    real = realpathSync(folder);
+  } catch {
+    return `${folder} is a link that does not resolve`;
+  }
+  if (real !== root && !real.startsWith(`${root}${sep}`)) return `${folder} leads outside the clone, to ${real}`;
+  if (!lstatSync(real).isDirectory()) return `${folder} is not a folder`;
+  return null;
+}
+
+/**
  * Releases the clone that holds `cwd` into the skill set folder `to`.
  * Returns the result; throws an error with `code` (and `details.edits` when
  * the skill set holds edits) when it refuses.
@@ -428,17 +466,28 @@ export function intake({ cwd = process.cwd(), from, base, now = new Date() }) {
           removeEmptyParents(clonePath, root);
           taken.push({ path, change: "removed" });
         } else {
-          mkdirSync(dirname(clonePath), { recursive: true });
-          if (cloneBytes === null) copyFileSync(skillSetPath, clonePath);
-          else writeFileSync(clonePath, skillSetBytes);
-          taken.push({ path, change: baseBytes === null ? "added" : "changed" });
+          const change = baseBytes === null ? "added" : "changed";
+          const problem = cloneBytes === null ? untrackedWriteProblem(root, path) : null;
+          if (problem) {
+            conflicted.push({ path, reason: `${change} in the skill set, but ${problem}; the skill set's version was not written` });
+          } else {
+            mkdirSync(dirname(clonePath), { recursive: true });
+            if (cloneBytes === null) copyFileSync(skillSetPath, clonePath);
+            else writeFileSync(clonePath, skillSetBytes);
+            taken.push({ path, change });
+          }
         }
       } else if (skillSetBytes === null) {
         conflicted.push({ path, reason: "deleted in the skill set and changed in the clone; the clone's version was kept" });
       } else if (cloneBytes === null) {
-        mkdirSync(dirname(clonePath), { recursive: true });
-        copyFileSync(skillSetPath, clonePath);
-        conflicted.push({ path, reason: "deleted in the clone and changed in the skill set; the skill set's version was written" });
+        const problem = untrackedWriteProblem(root, path);
+        if (problem) {
+          conflicted.push({ path, reason: `deleted in the clone and changed in the skill set, but ${problem}; the skill set's version was not written` });
+        } else {
+          mkdirSync(dirname(clonePath), { recursive: true });
+          copyFileSync(skillSetPath, clonePath);
+          conflicted.push({ path, reason: "deleted in the clone and changed in the skill set; the skill set's version was written" });
+        }
       } else {
         const basePath = join(scratch, "base");
         const otherPath = join(scratch, "skill-set");

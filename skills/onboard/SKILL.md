@@ -40,7 +40,7 @@ Run `myflow doctor --cwd <git-root>` before any other MyFlow command. It prints 
 - For each `fail` check, show the person its `detail` and `fix`, and ask them to apply the fix. Do not apply a fix that changes their agent settings or shell profile yourself.
 - Report each `warn` check and continue. A `warn` from `repository.map` is expected when this repository has no map yet.
 
-Do not run `setup` when `myflow` is already on the PATH. Setup links skill folders into agent folders. A person who installs MyFlow another way decides whether they want that. After a plugin update, `myflow` runs the old version until setup runs again from the new folder. While the old folder is still there, `command.wrapper` warns, and its fix reruns setup from the new folder, with `--no-links` when setup ran that way before.
+Do not run `setup` when `myflow` already runs. Setup links skill folders into agent folders. A person who installs MyFlow another way decides whether they want that. After a plugin update, `myflow` runs the old version until setup runs again from the new folder. While the old folder is still there, `command.wrapper` warns, and its fix reruns setup from the new folder, with `--no-links` when setup ran that way before.
 
 ### 2. Resolve and preserve existing knowledge
 

@@ -300,6 +300,20 @@ test("with --no-links and no plugin or package for an agent folder, the links ch
   assert.equal(setup.status, 0, setup.stdout + setup.stderr);
   const found = await check(m, "links.claude", { root: m.skillSet, cwd: m.scratch });
   assert.equal(found.status, "unknown", JSON.stringify(found));
+  // The fix links only this agent folder, so it never adds a second copy elsewhere.
+  assert.ok(found.fix.includes(`node "${join(m.skillSet, "skills", "myflow", "scripts", "cli.mjs")}" setup --agent claude\``), found.fix);
+});
+
+test("a plugin user's unknown links check offers setup for that agent folder only", async () => {
+  const m = pluginMachine();
+  mkdirSync(join(m.home, ".agents"));
+  const setup = m.setupFrom(m.pluginRoot, ["--no-links"]);
+  assert.equal(setup.status, 0, setup.stdout + setup.stderr);
+  const report = await run(m, { root: m.pluginRoot });
+  assert.equal(report.checks.find(({ id }) => id === "links.claude").status, "ok");
+  const found = report.checks.find(({ id }) => id === "links.agents");
+  assert.equal(found.status, "unknown", JSON.stringify(found));
+  assert.ok(found.fix.includes(`node "${join(m.pluginRoot, "skills", "myflow", "scripts", "cli.mjs")}" setup --agent agents\``), found.fix);
 });
 
 test("after a plugin update, doctor run from the old version warns and names the new folder", async () => {

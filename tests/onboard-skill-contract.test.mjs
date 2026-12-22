@@ -63,6 +63,17 @@ test("onboard checks the install with myflow doctor before any other myflow comm
   assert.match(skill, /then run `myflow doctor` again/i);
 });
 
+test("onboard and the contract agree on when onboard runs setup", async () => {
+  const [skill, contract] = await Promise.all([
+    read("skills/onboard/SKILL.md"),
+    read("skills/myflow/references/artifact-and-stage-boundary-contract.md"),
+  ]);
+
+  assert.match(skill, /cannot find `myflow`, or `myflow` cannot start/);
+  assert.match(skill, /Do not run `setup` when `myflow` already runs/);
+  assert.match(contract, /`onboard` is the exception: when `myflow` is not found or cannot start, it runs `setup` once itself/);
+});
+
 test("onboard offers a repository pointer section that names no agent and no artifact repository", async () => {
   const [skill, pointer] = await Promise.all([
     read("skills/onboard/SKILL.md"),

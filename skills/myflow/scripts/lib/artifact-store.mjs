@@ -5,6 +5,7 @@ import { cp, lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node
 import { basename, dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { temporaryName } from "./file-writes.mjs";
 import { acquireLock } from "./lock.mjs";
 import {
   myflowHome,
@@ -476,7 +477,7 @@ async function updateLocal(home, env, commit, { url, targets = [], force = false
     if (targets.length > 0) {
       const state = await readSyncState(home);
       for (const target of targets) state[target] = (await subtree(home, env, commit, target)) ?? null;
-      const temporaryPath = `${syncStatePath(home)}.${process.pid}.tmp`;
+      const temporaryPath = temporaryName(syncStatePath(home));
       await writeFile(temporaryPath, `${JSON.stringify(state, null, 2)}\n`);
       await rename(temporaryPath, syncStatePath(home));
     }

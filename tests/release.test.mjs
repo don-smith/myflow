@@ -609,3 +609,58 @@ test("a tracked link in the clone is never released, and intake never writes thr
   assert.deepEqual(snapshot(outside), outsideBefore);
   assert.equal(git(source, "status", "--short"), "");
 });
+
+// P3-01: intake writes a path the clone does not track only when nothing is
+// already there and its folder is inside the clone. Anything else is reported
+// as `conflicted` for that path, and the rest of the intake goes ahead.
+
+test("intake never writes a file the skill set added through an ignored link in the clone", () => {
+  const source = clone();
+  const target = skillSet();
+  released(source, target);
+  const outside = victim();
+  const outsideBefore = snapshot(outside);
+  // The maintainer keeps two ignored links in the clone: a folder link and a file link.
+  write(source, ".gitignore", "skills/myflow/release.json\nskills/scope/references\nskills/scope/linked.md\n");
+  commit(source, "ignore local links");
+  symlinkSync(outside, join(source, "skills/scope/references"));
+  symlinkSync(join(outside, "SKILL.md"), join(source, "skills/scope/linked.md"));
+  assert.equal(git(source, "status", "--short"), "");
+
+  write(target, "skills/scope/references/new.md", "added by the team\n");
+  write(target, "skills/scope/linked.md", "added by the team\n");
+  write(target, "skills/scope/SKILL.md", "---\nname: scope\n---\nScope, edited by the team.\n");
+  const result = myflow(["intake", "--from", target], { cwd: source });
+
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(result.json.conflicted.map(({ path }) => path), ["skills/scope/linked.md", "skills/scope/references/new.md"]);
+  assert.deepEqual(result.json.taken, [{ path: "skills/scope/SKILL.md", change: "changed" }]);
+  assert.deepEqual(snapshot(outside), outsideBefore);
+  assert.equal(existsSync(join(outside, "new.md")), false);
+  assert.equal(read(source, "skills/scope/SKILL.md"), read(target, "skills/scope/SKILL.md"));
+});
+
+test("intake never writes a file deleted in the clone and changed in the skill set through an ignored link", () => {
+  const source = clone();
+  const target = skillSet();
+  released(source, target);
+  const outside = victim();
+  const outsideBefore = snapshot(outside);
+  git(source, "rm", "--quiet", "-r", "skills/scope/old", "skills/scope/scripts/work.mjs");
+  write(source, ".gitignore", "skills/myflow/release.json\nskills/scope/old\nskills/scope/scripts/work.mjs\n");
+  commit(source, "drop old notes, ignore local links");
+  symlinkSync(outside, join(source, "skills/scope/old"));
+  write(source, "skills/scope/scripts/work.mjs", "// the maintainer's own ignored copy\n");
+  assert.equal(git(source, "status", "--short"), "");
+
+  write(target, "skills/scope/old/notes.md", "notes, edited by the team\n");
+  write(target, "skills/scope/scripts/work.mjs", SCRIPT.replace("one = 1", "one = 100"));
+  const result = myflow(["intake", "--from", target], { cwd: source });
+
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(result.json.conflicted.map(({ path }) => path), ["skills/scope/old/notes.md", "skills/scope/scripts/work.mjs"]);
+  for (const { reason } of result.json.conflicted) assert.match(reason, /not written/);
+  assert.deepEqual(snapshot(outside), outsideBefore);
+  assert.equal(existsSync(join(outside, "notes.md")), false);
+  assert.equal(read(source, "skills/scope/scripts/work.mjs"), "// the maintainer's own ignored copy\n");
+});

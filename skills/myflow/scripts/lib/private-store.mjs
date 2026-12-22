@@ -6,6 +6,7 @@ import {
   globalRepositoryMapPath,
   resolveRepositoryContext,
 } from "./repository-context.mjs";
+import { temporaryName } from "./file-writes.mjs";
 import { acquireLock } from "./lock.mjs";
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -71,7 +72,7 @@ export async function appendPrivateRecord({
       return { path, privateRef: `${relativePath}#${record.recordId}`, duplicate: true, record: duplicate };
     }
     validateExisting?.(existing, record);
-    const temporaryPath = `${path}.${process.pid}.tmp`;
+    const temporaryPath = temporaryName(path);
     const body = [...existing, record].map((entry) => JSON.stringify(entry)).join("\n") + "\n";
     await writeFile(temporaryPath, body, { mode: 0o600 });
     await rename(temporaryPath, path);

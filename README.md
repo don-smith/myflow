@@ -281,7 +281,7 @@ A release never overwrites edits that intake has not brought in. Release goes ah
 
 Otherwise release refuses with status 1, lists the files and names the `intake` command to run. Nothing is written.
 
-Release and intake never follow a link in the skill set. A link, or any entry that is not a regular file or folder, counts as an edit. Intake lists it under `conflicted` and does not read it. Release refuses with `NOT_REGULAR` until the entry is replaced or removed, because writing there could reach outside the skill set.
+Release and intake never follow a link in the skill set. A link, or any entry that is not a regular file or folder, counts as an edit. Intake lists it under `conflicted` and does not read it. Release refuses with `NOT_REGULAR` until the entry is replaced or removed, because writing there could reach outside the skill set. Release and intake also refuse with `NOT_REGULAR` when the clone tracks a link or a submodule under `skills/` or at `skillset/README.md`: commit a regular file there instead.
 
 If the skill set was released from a commit that is not an ancestor of the clone's `HEAD`, release still goes ahead, and warns in `warnings` and on stderr: the clone may be behind, and the release may roll back changes. Check that the clone is up to date.
 
@@ -299,6 +299,8 @@ Intake needs a clean working tree, and it never commits. Its base is the commit 
 - If only the clone changed the file, intake skips it.
 - If only the skill set changed it, intake takes the skill set's version, including additions and deletions.
 - If both changed it, intake runs `git merge-file`. Overlapping changes leave conflict markers labelled `clone`, `base` and `skill set`.
+
+Intake writes a file the clone does not track only when nothing is at that path and its folder is inside the clone. Otherwise, such as when an ignored link is in the way, it lists the file under `conflicted` and does not write it.
 
 The JSON result lists `taken`, `merged`, `conflicted`, `ignored` and a `skipped` count. `ignored` names skill set files that a release never carries, such as tests. They are not edits, and release leaves them in place. Review the result with `git diff`, resolve any conflicts and run `npm test`. To decline a taken or merged file, restore it with `git restore <path>`. To decline a file intake added, delete it. Commit what you keep, then release again.
 
