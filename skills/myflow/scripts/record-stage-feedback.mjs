@@ -2,6 +2,7 @@
 
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -201,4 +202,13 @@ async function main() {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === scriptPath) main();
+// Agents start scripts through linked skill folders, so compare real paths.
+function invokedDirectly() {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === scriptPath;
+  } catch {
+    return false;
+  }
+}
+
+if (invokedDirectly()) main();
