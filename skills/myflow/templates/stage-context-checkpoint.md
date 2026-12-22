@@ -36,7 +36,7 @@
 
 ### Read First
 
-1. Run the MyFlow repository-map resolver (`resolve-repository-map.mjs` in the installed `myflow` skill) with `discover --cwd <git-root>` and read its selected `repository-map.md` when `found`
+1. Run the MyFlow repository-map resolver, `myflow map discover --cwd <git-root>`, and read its selected `repository-map.md` when `found`
 2. `{current authoritative artifact}` — full
 3. `{upstream or specialist artifacts needed for the next action}`
 
@@ -54,8 +54,8 @@
 
 ## Lifecycle and private feedback boundary
 
-Record boundaries with `stage-boundary.mjs` in the installed `myflow` skill: `enter`, `accept`, and `exit`. For a correction, record the finding and affected evidence in the artifact, call `correct --action note` when available, and `enter` the owning stage. Revisit the just-completed stage with `enter --new-attempt`. Never invent an idempotency key or edit `lifecycle/events.jsonl`. Keep receipts and journal failures in the checkpoint, but do not let recording failure stop needed work.
+Record boundaries with `myflow stage`: `enter`, `accept`, and `exit`. For a correction, record the finding and affected evidence in the artifact, call `correct --action note` when available, and `enter` the owning stage. Revisit the just-completed stage with `enter --new-attempt`. Never invent an idempotency key or edit `lifecycle/events.jsonl`. Keep receipts and journal failures in the checkpoint, but do not let recording failure stop needed work.
 
-Record blocks and verification results with `lifecycle-journal.mjs` when available. Preserve earlier attempts and artifacts as history. After any correction, re-run affected work and fresh Verify before Close. At Close, report unresolved observations and journal debt without claiming they are resolved or asking the journal for permission.
+Record blocks and verification results with `myflow journal` when available. Preserve earlier attempts and artifacts as history. After any correction, re-run affected work and fresh Verify before Close. At Close, report unresolved observations and journal debt without claiming they are resolved or asking the journal for permission.
 
 The question wording, its four choices, the Implement deferral to Verify entry, what the private record captures, and the failure rules are stated once, in `stage-boundary.md` in the installed `myflow` skill's references folder.

@@ -3,5 +3,6 @@
   "rule2-references": [],
   "rule3-skill-references": [],
   "rule4-agent-syntax": [],
-  "rule5-core-set": []
+  "rule5-core-set": [],
+  "rule6-relative-scripts": []
 }

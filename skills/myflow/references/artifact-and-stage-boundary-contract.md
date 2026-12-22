@@ -11,7 +11,7 @@ Repository policy always wins. Before a skill assumes an artifact location, comm
 Use the shipped resolver from the Git root before reading or writing repository policy:
 
 ```text
-node skills/myflow/scripts/resolve-repository-map.mjs discover --cwd <git-root>
+myflow map discover --cwd <git-root>
 ```
 
 It emits only JSON metadata (`found`, `source`, `mapPath`, a normalized identity, and for `discover` the artifact store fields `workstreamRoot`, `storeMode`, and `storeFallback`); it never reads map contents, prints the original remote URL, or sends telemetry. An explicit map override (`--map <path>`) is the exception path and wins over all normal discovery. Without an override, lookup order is: an existing repository-local `.myflow/repository-map.md`; an existing personal global map for normalized `origin` (`<MYFLOW_HOME>/repositories/<host>/<owner>/<repo>/repository-map.md`, where `MYFLOW_HOME` defaults to `~/.myflow`); then, only when `origin` is absent, an existing personal global map keyed by the SHA-256 of the absolute common Git directory at `<MYFLOW_HOME>/repositories/local/<sha256-common-git-dir>/repository-map.md`. Personal observation state uses the resolver's preferred global `target` identity even when a repository-local map takes policy precedence.
@@ -71,7 +71,7 @@ Only allowlisted paths are ever committed to the home store: per repository `rep
 | `myflow artifacts pull` | Restores remote files missing locally. Never overwrites or deletes a local file. |
 | `myflow artifacts status` | Reports the store mode, unsynced workstreams, and checkout workstreams that still need `import`. |
 
-Run these as `myflow artifacts <command>` after installing the package, or `node skills/myflow/scripts/cli.mjs artifacts <command>` from a MyFlow checkout. Every command accepts `--cwd <directory>` and prints one JSON object. Keep any artifact remote private.
+Run these as `myflow artifacts <command>`. Every command accepts `--cwd <directory>` and prints one JSON object. Keep any artifact remote private.
 
 Use `<timestamp>_<topic-kebab>.md` for run-specific artifacts unless the repository map specifies another convention. Link related artifacts rather than copying their contents.
 
@@ -85,7 +85,7 @@ Onboarding remains outside a workstream because it may happen before an ID exist
 
 The journal stores append-only history under `myflow-lifecycle/v1`, `v2`, and `v3`. Stage artifacts and `workstream.md` state the current decision and work; the journal never grants permission to move stages or Close. The reducer reads older correction episodes without requiring their bookkeeping for new work.
 
-`skills/myflow/scripts/stage-boundary.mjs` writes stage facts; `lifecycle-journal.mjs` writes blocks and verification results. The writer validates event structure and safe artifact paths, derives stable IDs and digests, locks the append, and links the previous event. An identical retry returns the original receipt; a changed retry fails. A malformed journal or failed write is reported for repair, not grounds to halt authorized artifact work. Never edit the JSONL or claim a missing event exists.
+`myflow stage` writes stage facts; `myflow journal` writes blocks and verification results. The writer validates event structure and safe artifact paths, derives stable IDs and digests, locks the append, and links the previous event. An identical retry returns the original receipt; a changed retry fails. A malformed journal or failed write is reported for repair, not grounds to halt authorized artifact work. Never edit the JSONL or claim a missing event exists.
 
 The journal records five canonical stages: `Scope`, `Plan`, `Implement`, `Verify`, and `Close`. Supporting activity names are `scope`, `research`, `prototype`, `design`, `planning`, `phase`, `verification`, `review`, `closeout`, and `other`. A canonical stage attempt starts at `stage.entered`, has a stable stage-local ordinal, and ends with `advanced`, `superseded`, `abandoned`, or `workstream-closed`. Supporting activities, blocks, session changes, and same-stage revisions do not create another canonical stage attempt. Overlapping open attempts are illegal.
 
@@ -93,16 +93,15 @@ For new corrections, record the finding with `correct --action note`, which stor
 
 An event's `source` is the free-form name of the skill that recorded it, so it is not validated against the current skill set. Journals written before the Verify skill was renamed record `source: "validate"`, and they stay valid and readable. Do not rewrite them.
 
-The journal path defaults to `<workstream-root>/<workstream-id>/lifecycle/events.jsonl`; `--journal <path>` overrides it. Use `node skills/myflow/scripts/lifecycle-journal.mjs validate --workstream-id <id> --repository-root <git-root>` to validate a journal and inspect its reduced state. Validation detects schema errors, malformed event relationships, broken links, and incomplete crash tails without mutating the journal. It does not decide whether a return to an owning stage was appropriate.
+The journal path defaults to `<workstream-root>/<workstream-id>/lifecycle/events.jsonl`; `--journal <path>` overrides it. Use `myflow journal validate --workstream-id <id> --repository-root <git-root>` to validate a journal and inspect its reduced state. Validation detects schema errors, malformed event relationships, broken links, and incomplete crash tails without mutating the journal. It does not decide whether a return to an owning stage was appropriate.
 
 ### Stage-boundary command
 
 Stages do not assemble lifecycle calls. Every stage edge goes through one command,
-`skills/myflow/scripts/stage-boundary.mjs`, which a stage skill runs from its own directory as
-`../myflow/scripts/stage-boundary.mjs`. Because the skill folder is the working directory, every
-subcommand also takes `--repository-root <git-root>` naming the repository being recorded; without
-it the command falls back to its own working directory and records under MyFlow's identity, or
-fails when the install is not a Git repository.
+`myflow stage`, which runs `skills/myflow/scripts/stage-boundary.mjs`. A stage skill can run it
+from any folder, so every subcommand also takes `--repository-root <git-root>` naming the
+repository being recorded; without it the command falls back to its working directory, which
+may record under the wrong identity, or fail when that folder is not a Git repository.
 
 The three stage facts travel with it, so every subcommand takes `--workstream <id> --stage <S>
 --activity <a> --repository-root <git-root>`. The table lists only what each subcommand requires
@@ -122,7 +121,7 @@ attempt, the owning activity, and the action. A skill never invents a key and ne
 Each run prints one JSON receipt naming every event, whether it was new, the feedback result,
 and the sync result.
 
-`lifecycle-journal.mjs` remains the low-level interface for the events the boundary command does
+`myflow journal` remains the low-level interface for the events the boundary command does
 not own: `stage-blocked`, `stage-unblocked`, and `verification-completed`.
 
 The stage question, the private feedback record, Implement's deferred question, and the rule that
@@ -192,9 +191,9 @@ The user and Scope decide the depth in situ. A stage may increase depth when evi
 ## Boundary and recovery rules
 
 1. **Establish the workstream before durable Scope output.** Scope proposes the workstream ID from the topic and asks only when it cannot safely infer one. It records the chosen ID in `workstream.md`. When repository policy permits, Scope offers an isolated branch/worktree before finalizing the alignment artifact; otherwise it records the trunk/current-checkout path.
-2. **Record what happened.** Record stage edges through `stage-boundary.mjs`, keep receipts, and update `workstream.md`. If a command fails, record the error and actual work in the artifact and continue authorized work. Retry later; do not invent a key, edit JSONL, or claim an event that did not land.
+2. **Record what happened.** Record stage edges through `myflow stage`, keep receipts, and update `workstream.md`. If a command fails, record the error and actual work in the artifact and continue authorized work. Retry later; do not invent a key, edit JSONL, or claim an event that did not land.
 3. **Complete the producing stage first.** Mark its artifact `ready` only when its required decision/evidence is present. Mark it `blocked` when a material unresolved question prevents safe continuation.
-4. **Rehydrate at the boundary.** A fresh session runs `resolve-repository-map.mjs discover`, reads its selected map when `found`, then reads `workstream.md`, the authoritative upstream artifact, linked specialist evidence needed for the next stage, and the current Git state.
+4. **Rehydrate at the boundary.** A fresh session runs `myflow map discover`, reads its selected map when `found`, then reads `workstream.md`, the authoritative upstream artifact, linked specialist evidence needed for the next stage, and the current Git state.
 5. **Use an implementation checkpoint between phases.** Each green plan phase is committed. The checkpoint records its commit hash, automated evidence, outstanding manual verification, and next phase.
 6. **Use handoffs only mid-stage.** A handoff names the current stage and artifact, summarizes the live working set, and never becomes a competing specification.
 7. **Return to the owner when needed.** An implementation defect returns to Implement; an incorrect plan returns to Plan; changed architecture returns to Plan/design; a changed outcome returns to Scope. Record the reason, owner, affected evidence, and checks to rerun in the artifacts. Use `correct --action note` when available, then enter the owner stage. Return as often as evidence requires. When failed Verify returns an implementation defect after all original phases are complete, create one bounded corrective phase from the linked findings. A fresh-context implementation subagent owns the corrective phase. The parent delegates it fresh; after the corrective phase is green, commit it, update the plan and workstream checkpoints, and immediately rerun complete Verify. No episode state or journal receipt authorizes the return.
@@ -209,7 +208,7 @@ For the lightweight durable path, use `skills/myflow/templates/lightweight-plan.
 
 This contract is the target for retained skills. The next alignment work should make each canonical stage orchestrator:
 
-1. run `resolve-repository-map.mjs discover` and read its selected map before assuming local policy;
+1. run `myflow map discover` and read its selected map before assuming local policy;
 2. consume the stated upstream artifact and emit its stated output;
 3. follow the common checkpoint/rehydration and correction-loop rules; and
 4. remove references to retired skills, deleted scripts, and nonexistent mandatory gates.

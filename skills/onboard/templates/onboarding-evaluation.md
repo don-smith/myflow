@@ -3,7 +3,7 @@ kind: myflow-onboarding-evaluation
 status: pending # pending | complete
 repository: {repository}
 onboarding_report: {report_path}
-repository_map: {resolved repository-map path from resolve-repository-map.mjs}
+repository_map: {resolved repository-map path from myflow map discover}
 trace_or_session_ref: {trace_id_or_not_configured}
 evaluated_at: {blank_until_complete}
 evaluator: {blank_until_complete}

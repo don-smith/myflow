@@ -30,7 +30,7 @@ A truly trivial, uninterrupted change may remain in conversation. It is not resu
 
 ## 1. Read repository context
 
-1. Start at the Git root. Run `node ../myflow/scripts/resolve-repository-map.mjs discover --cwd <git-root>` from this skill folder, record the resolved map path, and read it when `found`. Follow its mapped operating instructions and artifact policy. If it is missing or stale for needed work, recommend `onboard`; do not invent repository policy.
+1. Start at the Git root. Run `myflow map discover --cwd <git-root>`, record the resolved map path, and read it when `found`. Follow its mapped operating instructions and artifact policy. If it is missing or stale for needed work, recommend `onboard`; do not invent repository policy.
 2. Read user-provided tickets, notes, or named files fully. Do not launch broad codebase exploration by default.
 3. Ask for a short description when no usable input is provided.
 
@@ -127,7 +127,7 @@ The alignment artifact must include: intent, desired outcome, non-goals, accepta
 
 ## Stage boundary
 
-Record this stage with `node ../myflow/scripts/stage-boundary.mjs`, run from this skill's folder. Pass `--repository-root <git-root>` on every subcommand — the same `<git-root>` resolved in step 1 — because the command otherwise records against its own working directory, which on an install is the skill folder rather than the target repository. It derives every idempotency key, writes the private stage feedback, and syncs the workstream; never write lifecycle JSONL directly.
+Record this stage with `myflow stage`. Pass `--repository-root <git-root>` on every subcommand — the same `<git-root>` resolved in step 1 — because the command otherwise records against its working directory, which may not be the target repository. It derives every idempotency key, writes the private stage feedback, and syncs the workstream; never write lifecycle JSONL directly.
 
 - After creating `workstream.md`: `enter --stage Scope --activity scope --workstream <workstream-id> --repository-root <git-root>`. The first entry creates the workstream. Enter a selected research or prototype interval with the same full command and `--activity research` or `--activity prototype` in place of `--activity scope`; it completes the open activity and reuses the open Scope attempt.
 - When the developer accepts the alignment artifact: `accept --artifact <path>`.
@@ -147,7 +147,7 @@ Report:
 - the selected specialist or exact Plan command; and
 - whether a fresh session in the target worktree is recommended.
 
-At a normal stage boundary, a fresh session runs `resolve-repository-map.mjs discover`, reads the resolved map when found, then reads `workstream.md` and the authoritative alignment artifact. Store the resolved map path in the manifest and artifact frontmatter. Use `handoff` only for an interruption inside Scope.
+At a normal stage boundary, a fresh session runs `myflow map discover`, reads the resolved map when found, then reads `workstream.md` and the authoritative alignment artifact. Store the resolved map path in the manifest and artifact frontmatter. Use `handoff` only for an interruption inside Scope.
 
 ## Guardrails
 

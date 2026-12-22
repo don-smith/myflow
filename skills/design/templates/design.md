@@ -5,7 +5,7 @@ stage: Plan
 status: ready # in-progress | ready | blocked | complete | superseded
 created_at: {iso_timestamp}
 updated_at: {iso_timestamp}
-repository_map: {resolved repository-map path from resolve-repository-map.mjs}
+repository_map: {resolved repository-map path from myflow map discover}
 upstream:
   - "{alignment artifact path}"
 related_artifacts:
@@ -94,7 +94,7 @@ Create the executable plan.
 
 ### Read First
 
-1. Run the MyFlow repository-map resolver (`resolve-repository-map.mjs` in the installed `myflow` skill) with `discover --cwd <git-root>` and read its selected map when `found`
+1. Run the MyFlow repository-map resolver, `myflow map discover --cwd <git-root>`, and read its selected map when `found`
 2. `{workstream manifest path}` — full
 3. `{alignment artifact path}` — full
 4. `{this design and supporting artifacts}` — full

@@ -30,7 +30,7 @@ MyFlow writes a next action as "the `plan` skill with `<path>`", because each ag
 
 This table is the only place a host's own syntax belongs. Elsewhere skills name the capability they need, not the tool that provides it: `references/capabilities.md` defines structured questions, fresh context, parallel work, and read-only exploration, and the fallback each one takes where the host does not offer it.
 
-Scripts are named by a path relative to the skill that runs them, such as `../myflow/scripts/resolve-repository-map.mjs` from a stage skill. Resolve them against the installed skill folder, not the target repository.
+Skills reach MyFlow's shared scripts through the `myflow` command, such as `myflow map discover --cwd <git-root>`, `myflow stage …`, `myflow journal …` and `myflow artifacts …`. The command works from any folder, so a skill passes the target repository with `--cwd` or `--repository-root`. The `myflow` command must be on the PATH. If it is not found, or it reports a problem with the install, stop and ask the person to run `myflow doctor`: it checks the install and explains how to fix each problem it finds. Where `myflow` is not on the PATH yet, they run the same check as `node scripts/cli.mjs doctor` from the installed `myflow` skill folder.
 
 ## Collaboration model
 
@@ -96,7 +96,7 @@ Leave the workstream in a clean, understandable, low-debt state. Close begins on
 
 ## Lifecycle and stage pulse
 
-For durable workstreams, `scripts/stage-boundary.mjs` records stage entry, accepted artifacts, stage exit, and optional findings. The command derives idempotency keys, writes the private stage pulse, and syncs the workstream. Never write journal JSONL or invent keys. Stage artifacts govern decisions; the journal records history, not permission to do work. `scripts/lifecycle-journal.mjs` records blocks and verification results when available. See `references/stage-boundary.md` for commands and recovery guidance.
+For durable workstreams, `myflow stage` records stage entry, accepted artifacts, stage exit, and optional findings. The command derives idempotency keys, writes the private stage pulse, and syncs the workstream. Never write journal JSONL or invent keys. Stage artifacts govern decisions; the journal records history, not permission to do work. `myflow journal` records blocks and verification results when available. See `references/stage-boundary.md` for commands and recovery guidance.
 
 Corrections return to their owner: changed outcomes to Scope, architecture to Plan/design, plans to Plan/planning, and implementation defects to Implement. Record the finding and evidence in the workstream artifact, then enter the owning stage as often as needed. The command ends a different open attempt as superseded; use `--new-attempt` to revisit the stage just completed. Preserve earlier artifacts and attempts. Re-run affected downstream work and fresh Verify before Close. Check the passing review evidence there. A journal error is visible audit debt, never permission to stop legitimate work; do not claim a missing event exists. Historical correction episodes remain readable but are not required for new work.
 
@@ -124,7 +124,7 @@ Questioning supplements rather than replaces the Scope artifact: record settled 
 
 ## Onboarding
 
-Before using MyFlow seriously in a repository, run `onboard`. It uses `scripts/resolve-repository-map.mjs` to select an existing repository-local map or personal global map, then creates or refreshes the appropriate repository-policy index. Skills run the resolver before guessing conventional paths; only maps/onboarding records are global, while active workstream artifacts remain local.
+Before using MyFlow seriously in a repository, run `onboard`. It uses `myflow map` to select an existing repository-local map or personal global map, then creates or refreshes the appropriate repository-policy index. Skills run the resolver before guessing conventional paths; only maps/onboarding records are global, while active workstream artifacts remain local.
 
 `onboard` also writes a run report and pending evaluation record. It is discovery, not an architecture assessment: it inspects first, asks only material unresolved questions, and can leave a repository `provisional` when unknowns do not prevent safe low-risk work.
 

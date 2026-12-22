@@ -18,7 +18,7 @@ test("artifact contract defines common stage handoffs and right-sized planning",
     "workstream ID",
     ".myflow/workstreams/<workstream-id>/",
     "repository-map resolver",
-    "resolve-repository-map.mjs",
+    "myflow map discover",
     "existing repository-local",
     "common Git directory",
     "explicit map override",
@@ -43,14 +43,14 @@ test("shared templates support resumable stage state and lightweight plans", asy
 
   assert.match(checkpoint, /## Context Checkpoint/);
   assert.match(checkpoint, /## Rehydration Manifest/);
-  assert.match(checkpoint, /resolve-repository-map\.mjs/);
+  assert.match(checkpoint, /myflow map discover/);
   assert.match(checkpoint, /repository-map\.md/);
   assert.match(checkpoint, /Lifecycle receipt/i);
   assert.match(checkpoint, /Feedback coverage/i);
-  assert.match(checkpoint, /stage-boundary\.mjs/);
-  assert.match(checkpoint, /lifecycle-journal\.mjs/);
-  assert.match(plan, /resolve-repository-map\.mjs/);
-  assert.match(workstream, /resolve-repository-map\.mjs/);
+  assert.match(checkpoint, /myflow stage/);
+  assert.match(checkpoint, /myflow journal/);
+  assert.match(plan, /myflow map discover/);
+  assert.match(workstream, /myflow map discover/);
   assert.match(plan, /## Design Disposition/);
   assert.match(plan, /## Verification Map/);
   assert.match(plan, /Commit Strategy/);
@@ -68,7 +68,7 @@ test("scope establishes a workstream and selects rather than forces specialists"
     read("skills/scope/templates/alignment.md"),
   ]);
 
-  assert.match(scope, /resolve-repository-map\.mjs/);
+  assert.match(scope, /myflow map discover/);
   assert.match(scope, /workstream ID/);
   assert.match(scope, /Do not force a branch or worktree/);
   assert.match(scope, /Select specialists by evidence/);
@@ -90,8 +90,8 @@ test("research, design, and plan implement the optional-specialist and planning 
 
   assert.match(research, /optional specialist/i);
   assert.match(research, /workstreams/);
-  assert.match(design, /resolve-repository-map\.mjs/);
-  assert.match(plan, /resolve-repository-map\.mjs/);
+  assert.match(design, /myflow map discover/);
+  assert.match(plan, /myflow map discover/);
   assert.match(design, /not mandatory for a lightweight plan/i);
   assert.match(design, /Do not write product source code/);
   assert.match(plan, /Accepts an alignment artifact/);

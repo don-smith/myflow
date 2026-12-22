@@ -5,7 +5,7 @@ stage: Verify
 status: {ready for pass; blocked for fail or blocked}
 created_at: {iso_timestamp}
 updated_at: {iso_timestamp}
-repository_map: {resolved repository-map path from resolve-repository-map.mjs}
+repository_map: {resolved repository-map path from myflow map discover}
 plan: {accepted plan path}
 implementation_checkpoint: {checkpoint path or plan state}
 ---
@@ -72,6 +72,6 @@ Apply this mapping exactly: confirmed P0/P1 produces validation verdict `fail`; 
 
 ## Rehydration Manifest
 
-1. Run `resolve-repository-map.mjs discover` and read the selected map when found.
+1. Run `myflow map discover` and read the selected map when found.
 2. Read this report, the accepted plan, `workstream.md`, and implementation checkpoint.
 3. Check `git status --short` before taking the recorded next action.

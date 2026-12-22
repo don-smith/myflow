@@ -11,7 +11,7 @@ Execute only an accepted plan. The orchestrator works autonomously through every
 
 ## Rehydrate
 
-1. Run the resolver from the installed MyFlow package, not from the target checkout: `node ../myflow/scripts/resolve-repository-map.mjs discover --cwd <git-root>`, resolving the script path relative to this installed `skills/implement/SKILL.md`. Read the selected map when found.
+1. Run the resolver from the installed MyFlow package, not from the target checkout: `myflow map discover --cwd <git-root>`. Read the selected map when found.
 2. Read the accepted plan, `workstream.md`, linked design/specialist evidence, and `git status --short`.
 3. Confirm the plan is `ready`, identify the first incomplete phase or an authorized corrective phase, and record the resolver-selected map path in the implementation checkpoint.
 
@@ -30,7 +30,7 @@ Take that fresh context the way `../myflow/references/capabilities.md` describes
 
 ## Stage boundary
 
-Record this stage with `node ../myflow/scripts/stage-boundary.mjs`, run from this skill's folder. Pass `--repository-root <git-root>` on every subcommand — the same `<git-root>` resolved in step 1 — because the command otherwise records against its own working directory, which on an install is the skill folder rather than the target repository. It derives every idempotency key, writes the private stage feedback, and syncs the workstream; never write lifecycle JSONL directly.
+Record this stage with `myflow stage`. Pass `--repository-root <git-root>` on every subcommand — the same `<git-root>` resolved in step 1 — because the command otherwise records against its working directory, which may not be the target repository. It derives every idempotency key, writes the private stage feedback, and syncs the workstream; never write lifecycle JSONL directly.
 
 - On entry and at the start of every phase: `enter --stage Implement --activity phase --workstream <workstream-id> --repository-root <git-root> --label <phase>`. The first call opens the attempt; each later call completes the previous phase's activity and opens the next.
 - For an accepted checkpoint artifact: `accept --artifact <path>`.

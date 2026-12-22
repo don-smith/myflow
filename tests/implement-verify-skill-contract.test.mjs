@@ -40,7 +40,7 @@ const assertCorrectivePhaseContract = (document) => {
 test("Implement records resolver-aware phase checkpoints before Verify", async () => {
   const implement = await read("skills/implement/SKILL.md");
   for (const phrase of [
-    "resolve-repository-map.mjs",
+    "myflow map discover",
     "accepted plan",
     "commit hash",
     "automated evidence",
@@ -58,7 +58,7 @@ test("Implement defers its non-blocking feedback pulse to Verify entry", async (
     read("skills/verify/SKILL.md"),
   ]);
 
-  assert.match(implement, /stage-boundary\.mjs/);
+  assert.match(implement, /myflow stage/);
   assert.match(implement, /exit --feedback pending/);
   assert.match(implement, /coverage as pending/i);
   assert.match(implement, /without live (?:developer )?interaction/i);
@@ -87,6 +87,8 @@ test("MyFlow skills resolve repository maps from their installed package", async
   const implement = await read("skills/implement/SKILL.md");
 
   assert.doesNotMatch(implement, /node skills\/myflow\/scripts\/resolve-repository-map\.mjs/);
+  assert.doesNotMatch(implement, /node \.\.\//);
+  assert.match(implement, /`myflow map discover --cwd <git-root>`/);
   assert.match(implement, /installed MyFlow package/i);
 });
 
@@ -162,7 +164,7 @@ test("Verify consumes workstream evidence and executes code review now", async (
   ]);
 
   for (const phrase of [
-    "resolve-repository-map.mjs",
+    "myflow map discover",
     "workstream.md",
     "<workstream-id>/verify/",
     "../code-review/SKILL.md",
@@ -198,7 +200,7 @@ test("Verify consumes workstream evidence and executes code review now", async (
   assert.match(template, /Review verdict/);
   assert.match(template, /Manual Verification Brief/);
   assert.match(template, /Owner-Correct Next Action/);
-  assert.match(review, /resolve-repository-map\.mjs/);
+  assert.match(review, /myflow map discover/);
   assert.match(review, /unavailable/i);
   assertRequiredExecuteNowClause(verify, /\.\.\/code-review\/SKILL\.md/i);
 });

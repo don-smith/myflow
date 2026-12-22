@@ -5,7 +5,7 @@ import test from "node:test";
 test("Close is resolver-aware, proportionate, and resumable", async () => {
   const close = await readFile("skills/close/SKILL.md", "utf8");
   for (const phrase of [
-    "resolve-repository-map.mjs",
+    "myflow map discover",
     "validation report",
     "<workstream-id>/close/",
     "proportionate",
@@ -13,12 +13,13 @@ test("Close is resolver-aware, proportionate, and resumable", async () => {
     "final closeout commit",
     "integration decision",
     "follow-up destination",
-    "stage-boundary.mjs",
+    "myflow stage",
+    "myflow journal",
     "enter --stage Close --activity closeout",
     "stage-completed",
     "workstream-closed",
     "private stage pulse",
     "references/stage-boundary.md",
   ]) assert.match(close, new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"));
-  assert.doesNotMatch(close, /_shared|repo-store|eight|AGENTS\.md|must be empty/i);
+  assert.doesNotMatch(close, /node \.\.\/|_shared|repo-store|eight|AGENTS\.md|must be empty/i);
 });

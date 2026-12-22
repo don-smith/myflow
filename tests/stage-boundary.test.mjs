@@ -157,11 +157,11 @@ test("documented Verify-to-Design commands have complete flags and run after Ver
   await writeFile(join(c.workstreamDirectory, "verify", "findings.md"), "Architecture assumption changed\n");
 
   const reference = await readFile("skills/myflow/references/stage-boundary.md", "utf8");
-  const example = reference.match(/```sh\n(node scripts\/stage-boundary\.mjs correct[^\n]+\nnode scripts\/stage-boundary\.mjs enter[^\n]+)\n```/);
+  const example = reference.match(/```sh\n(myflow stage correct[^\n]+\nmyflow stage enter[^\n]+)\n```/);
   assert.ok(example, "the shared reference must contain the two complete commands");
   const commands = example[1].split("\n").map((line) => {
     const tokens = line.match(/"[^"]*"|\S+/g).map((token) => token.replace(/^"|"$/g, ""));
-    assert.deepEqual(tokens.splice(0, 2), ["node", "scripts/stage-boundary.mjs"]);
+    assert.deepEqual(tokens.splice(0, 2), ["myflow", "stage"]);
     return tokens.map((token) => token === "traceable-corrections" ? WORKSTREAM : token === "/path/to/repo" ? c.repo : token);
   });
   const required = ["--stage", "--activity", "--workstream", "--repository-root"];
@@ -175,7 +175,7 @@ test("documented Verify-to-Design commands have complete flags and run after Ver
   assert.equal(commands[0][commands[0].indexOf("--owning-stage") + 1], "Plan");
   assert.equal(commands[0][commands[0].indexOf("--owning-activity") + 1], "design");
   for (const flags of commands) {
-    const { stdout } = await execFile(process.execPath, [boundary, ...flags], { env: c.env, cwd: c.repo });
+    const { stdout } = await execFile(process.execPath, [cli, "stage", ...flags], { env: c.env, cwd: c.repo });
     assert.ok(JSON.parse(stdout).sync, `${flags[0]} must produce a boundary receipt`);
   }
   const state = (await validateLifecycleJournal(c.journalPath)).state;

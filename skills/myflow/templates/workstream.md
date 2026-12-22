@@ -6,7 +6,7 @@ status: active # active | blocked | complete | superseded
 current_stage: Scope # Scope | Plan | Implement | Verify | Close
 created_at: {iso_timestamp}
 updated_at: {iso_timestamp}
-repository_map: {resolved repository-map path from resolve-repository-map.mjs}
+repository_map: {resolved repository-map path from myflow map discover}
 branch: "{branch name | trunk/current checkout}"
 worktree: "{path | current checkout}"
 flow_item_type: unknown # feature | defect | debt | risk | unknown
@@ -52,8 +52,8 @@ The journal is append-only history, not a permission system. Keep this manifest 
 
 ## Rehydration
 
-1. Run the MyFlow repository-map resolver (`resolve-repository-map.mjs` in the installed `myflow` skill) with `discover --cwd <git-root>` and read its selected map when `found`.
-2. Validate `lifecycle/events.jsonl` with the MyFlow lifecycle journal CLI (`lifecycle-journal.mjs` in the installed `myflow` skill): `validate --workstream-id {workstream-id} --repository-root <git-root>`.
+1. Run the MyFlow repository-map resolver, `myflow map discover --cwd <git-root>`, and read its selected map when `found`.
+2. Validate `lifecycle/events.jsonl` with `myflow journal validate --workstream-id {workstream-id} --repository-root <git-root>`.
 3. Read the authoritative current artifact above.
 4. Check `git status --short`.
 5. Continue with the recorded next action.

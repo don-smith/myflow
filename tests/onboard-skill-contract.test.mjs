@@ -8,7 +8,10 @@ test("onboard skill defines the repository-map discovery contract", async () => 
   const skill = await read("skills/onboard/SKILL.md");
 
   for (const requirement of [
-    "resolve-repository-map.mjs",
+    "myflow map discover",
+    "myflow map target",
+    "myflow artifacts status",
+    "myflow artifacts init",
     "target",
     "personal global",
     "existing repository-local",

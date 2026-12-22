@@ -76,6 +76,13 @@ const AGENT_SYNTAX_EXCEPTIONS = new Map([
  */
 const MYFLOW_SCRIPT_PATH = /^\.\.\/myflow\/scripts\//;
 
+/**
+ * Rule 6: a skill reaches the shared scripts through the `myflow` command on the PATH, never
+ * through `node ../`, because a `../` path depends on the agent's working folder and on how
+ * the skill folder was installed or linked.
+ */
+const RELATIVE_SCRIPT_CALL = /node \.\.\//;
+
 const TABLE_ROW = /^\s*\|/;
 /** A table is agent-keyed only when its *first* row keys the rows by agent or host. */
 const AGENT_KEYED_HEADER = /^\s*\|\s*(agent|host)\b/i;
@@ -162,6 +169,7 @@ const RULES = {
   skillReferences: "rule3-skill-references",
   agentSyntax: "rule4-agent-syntax",
   coreSet: "rule5-core-set",
+  relativeScripts: "rule6-relative-scripts",
 };
 
 const MAX_NAME_LENGTH = 64;
@@ -409,6 +417,10 @@ export async function lintSkillTree(root, options = {}) {
     const fileDirectory = dirname(file);
 
     const spans = inlineCodeSpans(document);
+
+    document.split("\n").forEach((line, index) => {
+      if (RELATIVE_SCRIPT_CALL.test(line)) add(RULES.relativeScripts, filePath, `line ${index + 1}: node ../ call`);
+    });
 
     const instructional = withoutAgentKeyedTables(document);
     const excused = AGENT_SYNTAX_EXCEPTIONS.get(filePath) ?? new Set();
@@ -815,4 +827,31 @@ test("rules 2 to 4 read a Markdown file in a skills directory that has no SKILL.
     [],
     "a directory with no SKILL.md is not a skill, so rule 5 does not report it",
   );
+});
+
+test("rule 6 reports a node ../ call in any skill Markdown file", async (t) => {
+  const scratch = await mkdtemp(join(tmpdir(), "myflow-skill-structure-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  await cp(cleanFixture, scratch, { recursive: true });
+
+  const stage = join(scratch, "skills", "clean-stage", "SKILL.md");
+  await writeFile(stage, (await readFile(stage, "utf8")).concat(
+    "\nRun `node ../myflow/scripts/stage-boundary.mjs enter` from this skill folder.\n",
+    "Run `myflow stage enter` instead; `node scripts/local.mjs` stays allowed.\n",
+  ));
+  const line = (await readFile(stage, "utf8")).split("\n").findIndex((text) => text.includes("node ../")) + 1;
+  await mkdir(join(scratch, "skills", "clean-stage", "references"), { recursive: true });
+  await writeFile(
+    join(scratch, "skills", "clean-stage", "references", "calls.md"),
+    "# Calls\n\n```sh\nnode ../other/scripts/run.mjs\n```\n",
+  );
+
+  const rule6 = (await lintSkillTree(scratch, { core: ["clean-stage", "clean-support"], parked: ["parked-example"] }))
+    .filter((violation) => violation.rule === RULES.relativeScripts)
+    .map((violation) => violation.key)
+    .sort();
+  assert.deepEqual(rule6, [
+    "skills/clean-stage/SKILL.md: line " + line + ": node ../ call",
+    "skills/clean-stage/references/calls.md: line 4: node ../ call",
+  ]);
 });

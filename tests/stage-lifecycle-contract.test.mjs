@@ -17,7 +17,8 @@ test("stage skills record facts without asking the journal for permission", asyn
   const router = await read("skills/myflow/SKILL.md");
   const skills = await Promise.all(Object.entries(skillPaths).map(async ([name, path]) => [name, await read(path)]));
   for (const [name, skill] of skills) {
-    assert.match(skill, /stage-boundary\.mjs/, `${name} must record stage facts`);
+    assert.match(skill, /`myflow stage`/, `${name} must record stage facts`);
+    assert.doesNotMatch(skill, /node \.\.\//, `${name} must not run a script through ../`);
     assert.match(skill, /references\/stage-boundary\.md/, `${name} must share recovery guidance`);
     assert.match(skill, /Pass `--repository-root <git-root>` on every subcommand/);
     assert.doesNotMatch(skill, /--idempotency-key|(?:append|write|edit)[^\n]*events\.jsonl/i);

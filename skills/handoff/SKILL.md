@@ -8,7 +8,7 @@ argument-hint: "[description | --resume <handoff-path>]"
 
 A lightweight backup for mid-stage pauses. Stage artifacts are the primary handoff mechanism in MyFlow — use this skill only to hand off between artifact boundaries, inside a stage or an implementation phase.
 
-First run `node ../myflow/scripts/resolve-repository-map.mjs discover --cwd <git-root>` from this skill folder and record its selected map path.
+First run `myflow map discover --cwd <git-root>` and record its selected map path.
 
 ## Pick the mode
 

@@ -9,7 +9,7 @@ Produce a bounded, independent review with an auditable gate.
 
 ## Pin the scope
 
-Run the installed `../myflow/scripts/resolve-repository-map.mjs` resolver and read mapped instructions. Require a scope spec and accepted plan or equivalent specification; Verify supplies its exact implementation scope (`base..head`, `empty-tree..head` when implementation starts at the root commit, or an explicit comma/whitespace commit list) and accepted plan.
+Run the repository-map resolver, `myflow map discover --cwd <git-root>`, and read mapped instructions. Require a scope spec and accepted plan or equivalent specification; Verify supplies its exact implementation scope (`base..head`, `empty-tree..head` when implementation starts at the root commit, or an explicit comma/whitespace commit list) and accepted plan.
 
 Execute the active adapter from this skill's directory and retain its full output. The helper path is relative to this installed `skills/code-review/SKILL.md`:
 
