@@ -11,6 +11,9 @@
  *   myflow version
  *   myflow setup [--bin <directory>] [--agent claude|agents]... [--dry-run]
  *   myflow doctor [--cwd <directory>]
+ *   myflow release --to <skill set folder> [--cwd <clone>]
+ *   myflow intake --from <skill set folder> [--base <commit>] [--cwd <clone>]
+ *   myflow skillset status [--from <skill set folder>]
  *
  * `map`, `stage` and `journal` run `resolve-repository-map.mjs`,
  * `stage-boundary.mjs` and `lifecycle-journal.mjs`, with the same output and
@@ -34,6 +37,9 @@ export const usage = `usage: myflow <command> [arguments]
   version
   setup [--bin <directory>] [--agent claude|agents]... [--dry-run]
   doctor [--cwd <directory>]
+  release --to <skill set folder> [--cwd <clone>]
+  intake --from <skill set folder> [--base <commit>] [--cwd <clone>]
+  skillset status [--from <skill set folder>]
 Run a command group with no arguments to see its own usage.`;
 
 const artifactsUsage = `usage: myflow artifacts <command> [--cwd <directory>]
@@ -184,6 +190,47 @@ async function doctorCommand(arguments_, { nodeVersion, stdout, stderr }) {
   return report.ok ? 0 : 1;
 }
 
+const releaseUsages = {
+  release: "usage: myflow release --to <skill set folder> [--cwd <clone>]",
+  intake: "usage: myflow intake --from <skill set folder> [--base <commit>] [--cwd <clone>]",
+  skillset: "usage: myflow skillset status [--from <skill set folder>]",
+};
+const RELEASE_FLAGS = {
+  release: { "--to": "to", "--cwd": "cwd" },
+  intake: { "--from": "from", "--base": "base", "--cwd": "cwd" },
+  skillset: { "--from": "from" },
+};
+const REQUIRED = { release: "to", intake: "from" };
+
+/** `release`, `intake` and `skillset status`: one JSON result, exit 1 on refusal, 2 on usage. */
+async function releaseCommand(group, arguments_, { stdout, stderr }) {
+  const rest = group === "skillset" ? arguments_.slice(1) : arguments_;
+  const options = {};
+  let valid = group !== "skillset" || arguments_[0] === "status";
+  for (let index = 0; valid && index < rest.length; index += 2) {
+    const name = RELEASE_FLAGS[group][rest[index]];
+    if (!name || rest[index + 1] === undefined || name in options) valid = false;
+    else options[name] = rest[index + 1];
+  }
+  if (!valid || (REQUIRED[group] && options[REQUIRED[group]] === undefined)) {
+    stderr.write(`${releaseUsages[group]}\n`);
+    return 2;
+  }
+  if (options.cwd !== undefined) options.cwd = resolve(options.cwd);
+
+  const { intake, release, skillSetStatus } = await import("./lib/release.mjs");
+  try {
+    const result = group === "release" ? release(options) : group === "intake" ? intake(options) : skillSetStatus(options);
+    stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    if (group === "release") stderr.write(`${result.next}\n`);
+    return 0;
+  } catch (error) {
+    if (!error.code || error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") throw error;
+    stdout.write(`${JSON.stringify({ ok: false, error: { code: error.code, message: error.message }, ...error.details }, null, 2)}\n`);
+    return error.code === "USAGE" ? 2 : 1;
+  }
+}
+
 // The scripts each command group runs. Each exports `main(arguments, { invokedPath })`,
 // which writes its own output and returns its exit code.
 const SCRIPTS = {
@@ -220,6 +267,10 @@ export async function run(arguments_, {
       return setupCommand(rest, { stdout, stderr });
     case "doctor":
       return doctorCommand(rest, { nodeVersion, stdout, stderr });
+    case "release":
+    case "intake":
+    case "skillset":
+      return releaseCommand(group, rest, { stdout, stderr });
     case "version": {
       if (rest.length > 0) break;
       const { resolveVersion } = await import("./lib/version.mjs");

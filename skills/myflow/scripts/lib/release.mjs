@@ -1,0 +1,445 @@
+/**
+ * `myflow release`, `myflow intake` and `myflow skillset status`: carry MyFlow
+ * between a repository clone and a skill set folder.
+ *
+ * The clone is the Git work tree that holds the current working folder (or
+ * `--cwd`); it must be a MyFlow clone (`package.json` named `myflow`, with
+ * `skills/myflow/`). It is not the folder this file runs from, so a `myflow`
+ * command on the PATH that runs the skill set's own copy still releases from
+ * the clone the maintainer is in.
+ *
+ * What a release carries: every tracked file under `skills/` except tests
+ * (`*.test.*`, as `npm pack` leaves them out), the manifest itself and the
+ * files an operating system leaves; and `skillset/README.md`, which becomes
+ * the skill set's `README.md`. The manifest is `skills/myflow/release.json`
+ * (see `version.mjs` for its shape). Nothing else in the skill set folder,
+ * such as `skillset.json`, is read as an edit, written or deleted.
+ *
+ * A release never overwrites an edit that intake has not taken in. It goes
+ * ahead only when the skill set's released files are, by digest, exactly one of:
+ *
+ * - the files its manifest lists (no edits since the last release);
+ * - nothing at all (a new, empty skill set);
+ * - what this release would write (only when it has no manifest);
+ * - the files the last `myflow intake` in this clone read from it, when that
+ *   intake ran at this commit or an ancestor of it. Intake records them in the
+ *   clone's Git folder (`myflow-intake.json`); the maintainer then committed,
+ *   changed or declined what intake brought in, and the clean tree is the
+ *   decision.
+ *
+ * Otherwise it refuses, lists the files and names the `intake` command to run.
+ * The last rule is also how a skill set made before releases existed (no
+ * manifest) gets its first release: `intake --base <commit>`, then `release`.
+ */
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  rmdirSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve, sep } from "node:path";
+
+import { myflowConfigPath, readMyflowConfig } from "./myflow-home.mjs";
+import { myflowHomeFor } from "./setup.mjs";
+import {
+  IGNORED_NAMES,
+  RELEASE_MANIFEST_PATH,
+  RELEASE_SCHEMA_VERSION,
+  compareReleaseFiles,
+  readReleaseManifest,
+  releaseFileDigests,
+} from "./version.mjs";
+
+/** The repository source of the skill set's `README.md`. */
+export const SKILL_SET_README_SOURCE = "skillset/README.md";
+/** The record intake leaves in the clone's Git folder. */
+export const INTAKE_RECORD = "myflow-intake.json";
+export const PUBLISH_REMINDER =
+  "Publishing is your decision: review this change on the Skill Sets page, and publish a revision when you are ready.";
+
+const TEST_FILE = /\.test\./;
+
+function failure(code, message, details = {}) {
+  const error = new Error(message);
+  error.code = code;
+  error.details = details;
+  return error;
+}
+
+function git(root, args, options = {}) {
+  return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024, ...options });
+}
+
+const zeroSeparated = (text) => text.split("\0").filter(Boolean);
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const byPath = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
+
+/**
+ * The skill set path a repository path is released as, or null when a
+ * release never carries it.
+ */
+export function releasedPath(repositoryPath) {
+  if (repositoryPath === SKILL_SET_README_SOURCE) return "README.md";
+  if (!repositoryPath.startsWith("skills/") || repositoryPath === RELEASE_MANIFEST_PATH) return null;
+  const name = basename(repositoryPath);
+  return TEST_FILE.test(name) || IGNORED_NAMES.has(name) ? null : repositoryPath;
+}
+
+/** The repository path a skill set path comes from. */
+export function repositoryPath(skillSetPath) {
+  return skillSetPath === "README.md" ? SKILL_SET_README_SOURCE : skillSetPath;
+}
+
+/** The MyFlow clone that holds `cwd`: its Git top level. */
+export function cloneRoot(cwd) {
+  let root;
+  try {
+    root = realpathSync(git(cwd, ["rev-parse", "--show-toplevel"]).trim());
+  } catch {
+    throw failure("NOT_A_CLONE", `${cwd} is not in a Git repository. Run this in a MyFlow clone, or pass --cwd <clone>.`);
+  }
+  let name;
+  try {
+    name = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).name;
+  } catch {
+    name = undefined;
+  }
+  if (name !== "myflow" || !existsSync(join(root, "skills", "myflow"))) {
+    throw failure("NOT_A_CLONE", `${root} is not a MyFlow clone (no package.json named myflow with skills/myflow/). Run this in a MyFlow clone, or pass --cwd <clone>.`);
+  }
+  return root;
+}
+
+function requireCleanTree(root, command) {
+  const changes = zeroSeparated(git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]));
+  if (changes.length > 0) {
+    throw failure("DIRTY_TREE",
+      `${command} needs a clean working tree in ${root}; commit, stash or remove these first: ${changes.slice(0, 10).map((line) => line.slice(3)).join(", ")}${changes.length > 10 ? ", …" : ""}.`);
+  }
+}
+
+function headCommit(root) {
+  return git(root, ["rev-parse", "HEAD"]).trim();
+}
+
+function skillSetFolder(path, flag) {
+  const folder = resolve(path);
+  let stats;
+  try {
+    stats = statSync(folder);
+  } catch {
+    throw failure("NO_SKILL_SET", `${folder} does not exist. Pass ${flag} <the skill set folder Cloudless maps>.`);
+  }
+  if (!stats.isDirectory()) throw failure("NO_SKILL_SET", `${folder} is not a folder.`);
+  return { folder, real: realpathSync(folder) };
+}
+
+/** `{ <skill set path>: <repository path> }` for every file the clone releases. */
+function releaseSources(root) {
+  const sources = {};
+  for (const path of zeroSeparated(git(root, ["ls-files", "-z", "--", "skills", SKILL_SET_README_SOURCE]))) {
+    const target = releasedPath(path);
+    if (target && existsSync(join(root, path))) sources[target] = path;
+  }
+  return sources;
+}
+
+function intakeRecordPath(root) {
+  return resolve(root, git(root, ["rev-parse", "--git-path", INTAKE_RECORD]).trim());
+}
+
+function readIntakeRecord(root) {
+  try {
+    const record = JSON.parse(readFileSync(intakeRecordPath(root), "utf8"));
+    return record && typeof record.files === "object" && record.files !== null ? record : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function isAncestor(root, ancestor, commit) {
+  if (typeof ancestor !== "string") return false;
+  return spawnSync("git", ["merge-base", "--is-ancestor", ancestor, commit], { cwd: root, stdio: "ignore" }).status === 0;
+}
+
+function writeAtomically(path, text) {
+  mkdirSync(dirname(path), { recursive: true });
+  const temporary = `${path}.${process.pid}.tmp`;
+  writeFileSync(temporary, text);
+  renameSync(temporary, path);
+}
+
+/** Removes the now-empty folders above a deleted file, stopping at `stop`. */
+function removeEmptyParents(path, stop) {
+  for (let folder = dirname(path); folder !== stop && folder.startsWith(`${stop}${sep}`); folder = dirname(folder)) {
+    if (readdirSync(folder).length > 0) return;
+    rmdirSync(folder);
+  }
+}
+
+/**
+ * Releases the clone that holds `cwd` into the skill set folder `to`.
+ * Returns the result; throws an error with `code` (and `details.edits` when
+ * the skill set holds edits) when it refuses.
+ */
+export function release({ cwd = process.cwd(), to, now = new Date() }) {
+  const root = cloneRoot(cwd);
+  requireCleanTree(root, "release");
+  const target = skillSetFolder(to, "--to");
+  if (target.real === root || target.real.startsWith(`${root}${sep}`) || root.startsWith(`${target.real}${sep}`)) {
+    throw failure("BAD_TARGET", `${target.folder} is this clone, or inside it; release into the skill set folder.`);
+  }
+
+  const sources = releaseSources(root);
+  const digests = Object.fromEntries(Object.entries(sources).map(([path, source]) => [path, sha256(readFileSync(join(root, source)))]));
+  const current = releaseFileDigests(target.folder);
+  const manifest = readReleaseManifest(target.folder);
+  const head = headCommit(root);
+
+  let basis;
+  let edits;
+  if (manifest) {
+    edits = compareReleaseFiles(manifest.files, current);
+    if (edits.length === 0) basis = "manifest";
+  } else if (Object.keys(current).length === 0) {
+    basis = "empty";
+  } else {
+    edits = compareReleaseFiles(digests, current);
+    if (edits.length === 0) basis = "matches-release";
+  }
+  const record = readIntakeRecord(root);
+  if (!basis && record?.from === target.real && compareReleaseFiles(record.files, current).length === 0 && isAncestor(root, record.head, head)) {
+    basis = "intake";
+  }
+  if (!basis) {
+    const count = `${edits.length} ${edits.length === 1 ? "file" : "files"}`;
+    throw failure("PENDING_EDITS", manifest
+      ? `The skill set at ${target.folder} has edits since release ${manifest.commit.slice(0, 12)} that are not in this clone (${count}). Nothing was written. To bring them in, run \`myflow intake --from ${target.folder}\` first, review and commit the result, then release again.`
+      : `The skill set at ${target.folder} has no release manifest and differs from this release (${count}). Nothing was written. To bring its edits in, run \`myflow intake --from ${target.folder} --base <commit>\` first, with the commit the skill set was made from; review and commit the result, then release again.`,
+    { edits });
+  }
+
+  for (const [path, source] of Object.entries(sources)) {
+    const destination = join(target.folder, path);
+    mkdirSync(dirname(destination), { recursive: true });
+    copyFileSync(join(root, source), destination);
+  }
+  const deleted = Object.keys(current).filter((path) => !(path in sources)).sort(byPath);
+  for (const path of deleted) {
+    unlinkSync(join(target.folder, path));
+    removeEmptyParents(join(target.folder, path), target.folder);
+  }
+
+  const packageJson = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const written = {
+    schemaVersion: RELEASE_SCHEMA_VERSION,
+    version: typeof packageJson.version === "string" ? packageJson.version : "unknown",
+    commit: head,
+    releasedAt: now.toISOString(),
+    files: Object.fromEntries(Object.keys(digests).sort(byPath).map((path) => [path, digests[path]])),
+  };
+  const manifestPath = join(target.folder, RELEASE_MANIFEST_PATH);
+  writeAtomically(manifestPath, `${JSON.stringify(written, null, 2)}\n`);
+  if (record?.from === target.real) rmSync(intakeRecordPath(root), { force: true });
+
+  return {
+    ok: true,
+    clone: root,
+    to: target.folder,
+    version: written.version,
+    commit: head,
+    releasedAt: written.releasedAt,
+    basis,
+    changed: compareReleaseFiles(current, digests).filter(({ change }) => change !== "removed"),
+    deleted,
+    files: Object.keys(digests).length,
+    manifest: manifestPath,
+    next: PUBLISH_REMINDER,
+  };
+}
+
+function resolveCommit(root, commit) {
+  try {
+    return git(root, ["rev-parse", "--verify", "--quiet", `${commit}^{commit}`]).trim();
+  } catch {
+    return null;
+  }
+}
+
+function sameBytes(left, right) {
+  if (left === null || right === null) return left === right;
+  return left.equals(right);
+}
+
+/**
+ * Brings the edits made in the skill set folder `from` since its release into
+ * the clone that holds `cwd`, as uncommitted changes. Returns the result.
+ */
+export function intake({ cwd = process.cwd(), from, base, now = new Date() }) {
+  const root = cloneRoot(cwd);
+  requireCleanTree(root, "intake");
+  const source = skillSetFolder(from, "--from");
+  const manifest = readReleaseManifest(source.folder);
+
+  let baseCommit;
+  let baseSource;
+  if (manifest) {
+    baseCommit = resolveCommit(root, manifest.commit);
+    baseSource = "manifest";
+    if (!baseCommit) {
+      throw failure("UNKNOWN_BASE", `The skill set was released from ${manifest.commit}, which is not in this clone. Fetch it, then run intake again.`);
+    }
+    if (base !== undefined && resolveCommit(root, base) !== baseCommit) {
+      throw failure("USAGE", `The skill set's manifest records release ${manifest.commit}; --base ${base} disagrees. Leave out --base: it is only for a skill set with no manifest.`);
+    }
+  } else if (base !== undefined) {
+    baseCommit = resolveCommit(root, base);
+    baseSource = "--base";
+    if (!baseCommit) throw failure("UNKNOWN_BASE", `--base ${base} is not a commit in this clone.`);
+  } else {
+    throw failure("NO_BASE",
+      `The skill set at ${source.folder} has no release manifest, so intake has no base to merge against. Pass --base <commit>: the commit the skill set was made from.`);
+  }
+
+  const baseFiles = new Set(zeroSeparated(git(root, ["ls-tree", "-r", "-z", "--name-only", baseCommit, "--", "skills", SKILL_SET_README_SOURCE]))
+    .filter((path) => releasedPath(path) !== null));
+  const cloneFiles = new Set(zeroSeparated(git(root, ["ls-files", "-z", "--", "skills", SKILL_SET_README_SOURCE]))
+    .filter((path) => releasedPath(path) !== null && existsSync(join(root, path))));
+  const skillSetDigests = releaseFileDigests(source.folder);
+  const skillSetFiles = new Map();
+  const ignored = [];
+  for (const path of Object.keys(skillSetDigests)) {
+    const repository = repositoryPath(path);
+    if (releasedPath(repository) === null) ignored.push(path);
+    else skillSetFiles.set(repository, path);
+  }
+
+  const taken = [];
+  const merged = [];
+  const conflicted = [];
+  let skipped = 0;
+  const scratch = mkdtempSync(join(tmpdir(), "myflow-intake-"));
+  try {
+    const paths = [...new Set([...baseFiles, ...cloneFiles, ...skillSetFiles.keys()])].sort(byPath);
+    for (const path of paths) {
+      const baseBytes = baseFiles.has(path) ? execFileSync("git", ["cat-file", "blob", `${baseCommit}:${path}`], { cwd: root, maxBuffer: 64 * 1024 * 1024 }) : null;
+      const clonePath = join(root, path);
+      const cloneBytes = cloneFiles.has(path) ? readFileSync(clonePath) : null;
+      const skillSetPath = skillSetFiles.has(path) ? join(source.folder, skillSetFiles.get(path)) : null;
+      const skillSetBytes = skillSetPath ? readFileSync(skillSetPath) : null;
+
+      if (sameBytes(skillSetBytes, baseBytes) || sameBytes(cloneBytes, skillSetBytes)) {
+        skipped += 1;
+      } else if (sameBytes(cloneBytes, baseBytes)) {
+        if (skillSetBytes === null) {
+          unlinkSync(clonePath);
+          removeEmptyParents(clonePath, root);
+          taken.push({ path, change: "removed" });
+        } else {
+          mkdirSync(dirname(clonePath), { recursive: true });
+          if (cloneBytes === null) copyFileSync(skillSetPath, clonePath);
+          else writeFileSync(clonePath, skillSetBytes);
+          taken.push({ path, change: baseBytes === null ? "added" : "changed" });
+        }
+      } else if (skillSetBytes === null) {
+        conflicted.push({ path, reason: "deleted in the skill set and changed in the clone; the clone's version was kept" });
+      } else if (cloneBytes === null) {
+        mkdirSync(dirname(clonePath), { recursive: true });
+        copyFileSync(skillSetPath, clonePath);
+        conflicted.push({ path, reason: "deleted in the clone and changed in the skill set; the skill set's version was written" });
+      } else {
+        const basePath = join(scratch, "base");
+        const otherPath = join(scratch, "skill-set");
+        writeFileSync(basePath, baseBytes ?? Buffer.alloc(0));
+        writeFileSync(otherPath, skillSetBytes);
+        const result = spawnSync("git", ["merge-file", "-L", "clone", "-L", "base", "-L", "skill set", clonePath, basePath, otherPath], {
+          cwd: root,
+          encoding: "utf8",
+        });
+        if (result.status === 0) merged.push(path);
+        else if (result.status > 0 && result.status < 128) {
+          conflicted.push({ path, reason: "changed on both sides; conflict markers were written" });
+        } else {
+          throw failure("MERGE_FAILED", `git merge-file could not merge ${path}: ${(result.stderr || result.error?.message || "").trim()}`);
+        }
+      }
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+
+  // What this intake read. A release into this skill set accepts it while it
+  // is unchanged, because the maintainer has now seen every edit in it.
+  writeAtomically(intakeRecordPath(root), `${JSON.stringify({
+    from: source.real,
+    base: baseCommit,
+    head: headCommit(root),
+    intakeAt: now.toISOString(),
+    files: skillSetDigests,
+  }, null, 2)}\n`);
+
+  return {
+    ok: true,
+    clone: root,
+    from: source.folder,
+    base: baseCommit,
+    baseSource,
+    taken,
+    merged,
+    conflicted,
+    skipped,
+    ignored: ignored.sort(byPath),
+    next: `Nothing was committed. Review the changes with \`git diff\`, resolve any conflicts, run the tests and commit; restore anything you decline. Then run \`myflow release --to ${source.folder}\`.`,
+  };
+}
+
+/**
+ * The edits in a skill set folder since its release, from the files alone:
+ * no Git needed. `from` defaults to `skillSet.folder` in the MyFlow configuration.
+ */
+export function skillSetStatus({ from, env = process.env }) {
+  let folder = from;
+  if (folder === undefined) {
+    const home = myflowHomeFor(env);
+    let config;
+    try {
+      config = readMyflowConfig(home);
+    } catch (error) {
+      throw failure("NO_SKILL_SET", `${error.message}. Pass --from <skill set folder>.`);
+    }
+    folder = config?.skillSet?.folder;
+    if (typeof folder !== "string" || folder === "") {
+      throw failure("NO_SKILL_SET",
+        `${myflowConfigPath(home)} records no skill set folder. Pass --from <skill set folder>, or run \`myflow setup\` from the skill set.`);
+    }
+  }
+  const source = skillSetFolder(folder, "--from");
+  const manifest = readReleaseManifest(source.folder);
+  if (!manifest) {
+    throw failure("NO_MANIFEST",
+      `${source.folder} has no release manifest, so its edits cannot be listed. A maintainer runs \`myflow intake --from ${source.folder} --base <commit>\` and then \`myflow release\` in a MyFlow clone.`);
+  }
+  const edits = compareReleaseFiles(manifest.files, releaseFileDigests(source.folder));
+  return {
+    ok: true,
+    from: source.folder,
+    version: manifest.version,
+    commit: manifest.commit,
+    ...(typeof manifest.releasedAt === "string" ? { releasedAt: manifest.releasedAt } : {}),
+    edited: edits.length > 0,
+    edits,
+    ...(edits.length > 0 ? { fix: `A maintainer runs \`myflow intake --from ${source.folder}\` in a MyFlow clone, reviews and commits the result, then releases again.` } : {}),
+  };
+}

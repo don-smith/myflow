@@ -42,7 +42,7 @@ export const RELEASE_MANIFEST_PATH = "skills/myflow/release.json";
 
 // Files an operating system leaves in folders. They are never released, and
 // their presence is not an edit.
-const IGNORED_NAMES = new Set([".DS_Store", "Thumbs.db"]);
+export const IGNORED_NAMES = new Set([".DS_Store", "Thumbs.db"]);
 
 const defaultSkillsRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -96,6 +96,12 @@ function isManifest(value) {
     typeof value.files === "object" && value.files !== null && !Array.isArray(value.files);
 }
 
+/** The release manifest in `releaseRoot`, or undefined when it is missing, unreadable or incomplete. */
+export function readReleaseManifest(releaseRoot) {
+  const manifest = readJson(join(releaseRoot, RELEASE_MANIFEST_PATH));
+  return isManifest(manifest) ? manifest : undefined;
+}
+
 function gitCommit(root) {
   try {
     const [top, head] = execFileSync("git", ["rev-parse", "--show-toplevel", "HEAD"], {
@@ -118,8 +124,8 @@ function gitCommit(root) {
  */
 export function resolveVersion({ skillsRoot = defaultSkillsRoot } = {}) {
   const releaseRoot = dirname(resolve(skillsRoot));
-  const manifest = readJson(join(releaseRoot, RELEASE_MANIFEST_PATH));
-  if (isManifest(manifest)) {
+  const manifest = readReleaseManifest(releaseRoot);
+  if (manifest) {
     const editedFiles = compareReleaseFiles(manifest.files, releaseFileDigests(releaseRoot));
     return {
       version: manifest.version,
