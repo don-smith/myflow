@@ -579,7 +579,33 @@ test("a release from a clone behind the skill set's release warns and goes ahead
   const result = released(source, target);
   assert.equal(result.json.basis, "manifest");
   assert.equal(result.json.warnings.length, 1);
-  assert.match(result.json.warnings[0], /not an ancestor|not in this clone's history/);
+  assert.match(result.json.warnings[0], /is not an ancestor of this clone's HEAD/);
   assert.match(result.stderr, /warning: /);
   assert.equal(manifest(target).commit, first);
+});
+
+test("a tracked link in the clone is never released, and intake never writes through it", () => {
+  const source = clone();
+  const target = skillSet();
+  released(source, target);
+  const outside = victim();
+  const outsideBefore = snapshot(outside);
+  // A reviewed commit replaces a skill file in the clone with a link to a file elsewhere.
+  unlinkSync(join(source, "skills/scope/SKILL.md"));
+  symlinkSync(join(outside, "SKILL.md"), join(source, "skills/scope/SKILL.md"));
+  commit(source, "link a skill file");
+
+  const targetBefore = snapshot(target);
+  const result = myflow(["release", "--to", target], { cwd: source });
+  assert.equal(result.status, 1, result.stdout);
+  assert.equal(result.json.error.code, "NOT_REGULAR");
+  assert.match(result.json.error.message, /skills\/scope\/SKILL\.md/);
+  assert.deepEqual(snapshot(target), targetBefore);
+
+  write(target, "skills/scope/SKILL.md", "---\nname: scope\n---\nEdited in the skill set.\n");
+  const intake = myflow(["intake", "--from", target], { cwd: source });
+  assert.equal(intake.status, 1, intake.stdout);
+  assert.equal(intake.json.error.code, "NOT_REGULAR");
+  assert.deepEqual(snapshot(outside), outsideBefore);
+  assert.equal(git(source, "status", "--short"), "");
 });

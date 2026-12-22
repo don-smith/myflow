@@ -35,12 +35,12 @@ A repository-local map remains authoritative and compatible. Follow its tracking
 
 Run `myflow doctor --cwd <git-root>` before any other MyFlow command. It prints one JSON report. Each check has an `id`, a `status` (`ok`, `warn`, `fail` or `unknown`), a `detail` and a `fix`.
 
-- If the shell cannot find `myflow`, run `node <myflow skill folder>/scripts/cli.mjs setup` once. `<myflow skill folder>` is the installed `myflow` skill folder, beside this skill. When that folder belongs to a plugin or package install rather than a skill set, add `--no-links`: the plugin or package already gives the agent its skills, so setup writes only the `myflow` command and the configuration. Then run `myflow doctor` again.
+- If the shell cannot find `myflow`, or `myflow` cannot start because the folder it ran from is gone (as after a plugin update), run `node <myflow skill folder>/scripts/cli.mjs setup` once. `<myflow skill folder>` is the installed `myflow` skill folder, beside this skill. When that folder belongs to a plugin or package install rather than a skill set, add `--no-links`: the plugin or package already gives the agent its skills, so setup writes only the `myflow` command and the configuration. Then run `myflow doctor` again.
 - If `myflow` is still not found, run `node <myflow skill folder>/scripts/cli.mjs doctor` instead. Give the person the fix from its `command.path` check: setup has written the command, and only the PATH is missing.
 - For each `fail` check, show the person its `detail` and `fix`, and ask them to apply the fix. Do not apply a fix that changes their agent settings or shell profile yourself.
 - Report each `warn` check and continue. A `warn` from `repository.map` is expected when this repository has no map yet.
 
-Do not run `setup` when `myflow` is already on the PATH. Setup links skill folders into agent folders. A person who installs MyFlow another way decides whether they want that. After a plugin update, `command.wrapper` reports that `myflow` runs an old version; its fix reruns setup from the new folder, with `--no-links` when setup ran that way before.
+Do not run `setup` when `myflow` is already on the PATH. Setup links skill folders into agent folders. A person who installs MyFlow another way decides whether they want that. After a plugin update, `myflow` runs the old version until setup runs again from the new folder. While the old folder is still there, `command.wrapper` warns, and its fix reruns setup from the new folder, with `--no-links` when setup ran that way before.
 
 ### 2. Resolve and preserve existing knowledge
 

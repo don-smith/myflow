@@ -219,6 +219,9 @@ test("a dangling or folder link in the skill set does not stop doctor or version
   symlinkSync(m.scratch, join(m.skillSet, "skills", "scope", "folder"));
   const found = await check(m, "version");
   assertProblem(found, "warn", /dangling\.md \(added\)/);
+  // Intake cannot take a link in, so the fix says to remove it.
+  assert.match(found.fix, /[Rr]emove .*skills\/scope\/dangling\.md/);
+  assert.doesNotMatch(found.fix, /runs `myflow intake`/);
   const version = m.myflow(["version"]);
   assert.equal(version.status, 0, version.stderr);
   assert.equal(JSON.parse(version.stdout).edited, true);
@@ -279,4 +282,36 @@ test("links beside a plugin warn once, and the fix removes the links rather than
   assertProblem(found, "warn", /myflow@myflow/);
   assert.match(found.fix, /remove the (MyFlow )?links/i);
   assert.doesNotMatch(found.fix, /uninstall/i);
+});
+
+test("an unrelated skill with a MyFlow skill's name does not fail a plugin user's links check", async () => {
+  const m = pluginMachine();
+  mkdirSync(join(m.home, ".claude", "skills", "commit"), { recursive: true });
+  writeFileSync(join(m.home, ".claude", "skills", "commit", "SKILL.md"), "someone else's commit skill\n");
+  const found = await check(m, "links.claude", { root: m.pluginRoot });
+  assert.equal(found.status, "ok", JSON.stringify(found));
+});
+
+test("with --no-links and no plugin or package for an agent folder, the links check is unknown", async () => {
+  const m = createMachine("myflow-doctor-nolinks-");
+  machines.push(m);
+  mkdirSync(join(m.home, ".claude"));
+  const setup = m.myflow(["setup", "--no-links"]);
+  assert.equal(setup.status, 0, setup.stdout + setup.stderr);
+  const found = await check(m, "links.claude", { root: m.skillSet, cwd: m.scratch });
+  assert.equal(found.status, "unknown", JSON.stringify(found));
+});
+
+test("after a plugin update, doctor run from the old version warns and names the new folder", async () => {
+  const m = pluginMachine();
+  const setup = m.setupFrom(m.pluginRoot, ["--no-links"]);
+  assert.equal(setup.status, 0, setup.stdout + setup.stderr);
+  const newer = m.plugin("4.0.2");
+  const found = await check(m, "command.wrapper", { root: m.pluginRoot });
+  assertProblem(found, "warn", /4\.0\.2/);
+  assert.ok(found.fix.includes(`node "${join(newer, "skills", "myflow", "scripts", "cli.mjs")}" setup --no-links`), found.fix);
+
+  const rerun = m.setupFrom(newer, ["--no-links"]);
+  assert.equal(rerun.status, 0, rerun.stdout + rerun.stderr);
+  assert.equal((await check(m, "command.wrapper", { root: newer })).status, "ok");
 });

@@ -290,3 +290,24 @@ test("--no-links writes only the wrapper and the configuration, and records the 
   assert.deepEqual(JSON.parse(readFileSync(configPath(m), "utf8")), { skillSet: { folder: m.skillSet } });
   assertLinked(m, claudeSkills(m));
 });
+
+test("--no-links from a plugin clears a recorded plugin folder or missing folder, and keeps a skill set", () => {
+  const m = machine();
+  const first = plugin(m, "4.0.1");
+  // An earlier setup with links, from the plugin, recorded the plugin folder.
+  assert.equal(setupFrom(m, first).status, 0);
+  assert.equal(JSON.parse(readFileSync(configPath(m), "utf8")).skillSet.folder, first);
+
+  const second = plugin(m, "4.0.2");
+  const rerun = setupFrom(m, second, ["--no-links"]);
+  assert.equal(rerun.status, 0, JSON.stringify(rerun.report));
+  assert.deepEqual(JSON.parse(readFileSync(configPath(m), "utf8")), { skillSet: { links: false } });
+
+  writeFileSync(configPath(m), JSON.stringify({ other: 1, skillSet: { folder: join(m.scratch, "gone") } }));
+  assert.equal(setupFrom(m, second, ["--no-links"]).status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(configPath(m), "utf8")), { other: 1, skillSet: { links: false } });
+
+  writeFileSync(configPath(m), JSON.stringify({ skillSet: { folder: m.skillSet } }));
+  assert.equal(setupFrom(m, second, ["--no-links"]).status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(configPath(m), "utf8")), { skillSet: { folder: m.skillSet, links: false } });
+});

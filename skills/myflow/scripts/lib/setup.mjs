@@ -20,7 +20,10 @@
  * plugin or package, setup skips steps 1 and 2 and records
  * `skillSet.links: false`. It then records `skillSet.folder` only when `root`
  * is a skill set, not a plugin or package folder (one with a `package.json`).
- * A later run with links removes `skillSet.links`.
+ * From a plugin or package folder it removes a recorded `skillSet.folder`
+ * that names a plugin or package folder, or a folder that no longer exists,
+ * such as one an earlier setup with links recorded; a recorded skill set
+ * stays. A later run with links removes `skillSet.links`.
  *
  * The result lists every action. With `dryRun` nothing is written, and the
  * actions say what a real run would do.
@@ -42,7 +45,8 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { AGENT_FOLDER_IDS, agentSkillFolders, userHome } from "./agent-folders.mjs";
-import { myflowConfigPath, myflowHome } from "./myflow-home.mjs";
+import { temporaryName } from "./file-writes.mjs";
+import { myflowConfigPath, myflowHome, writeMyflowConfig } from "./myflow-home.mjs";
 
 /** The comment that marks a `myflow` wrapper as one setup wrote and may replace. */
 export const WRAPPER_MARKER = "myflow-setup-wrapper";
@@ -191,27 +195,13 @@ export function inspectSkillFolder(folder, root, names = skillNames(root)) {
 
 /** Replaces the link at `path` with one to `target`, without following the old link. */
 function relink(path, target) {
-  const temporary = `${path}.${process.pid}.tmp`;
+  const temporary = temporaryName(path);
   symlinkSync(target, temporary, "dir");
   renameSync(temporary, path);
 }
 
-/** The file a write to `path` should replace: the link's target when `path` is a link. */
-function writablePath(path) {
-  try {
-    if (!lstatSync(path).isSymbolicLink()) return path;
-  } catch {
-    return path;
-  }
-  try {
-    return realpathSync(path);
-  } catch {
-    return linkTarget(path);
-  }
-}
-
 function writeAtomically(path, text, mode) {
-  const temporary = `${path}.${process.pid}.tmp`;
+  const temporary = temporaryName(path);
   writeFileSync(temporary, text, { mode });
   chmodSync(temporary, mode);
   renameSync(temporary, path);
@@ -322,21 +312,25 @@ export function setup({
   if (config) {
     const existing = config.skillSet && typeof config.skillSet === "object" && !Array.isArray(config.skillSet) ? config.skillSet : {};
     const skillSet = { ...existing };
-    // A wrapper-only setup from a plugin or package does not make that folder the skill set.
+    // A wrapper-only setup from a plugin or package does not make that folder the skill set,
+    // and forgets a plugin, package or missing folder an earlier setup recorded.
     const recordFolder = links || !isPackageRoot(root);
+    const forget = !recordFolder && typeof existing.folder === "string" &&
+      (isPackageRoot(existing.folder) || !existsSync(existing.folder));
     if (recordFolder) skillSet.folder = root;
+    if (forget) delete skillSet.folder;
     if (links) delete skillSet.links;
     else skillSet.links = false;
-    const recorded = { ...(recordFolder ? { skillSetFolder: root } : {}), ...(links ? {} : { links: false }) };
+    const recorded = {
+      ...(recordFolder ? { skillSetFolder: root } : {}),
+      ...(forget ? { removedSkillSetFolder: existing.folder } : {}),
+      ...(links ? {} : { links: false }),
+    };
     if (JSON.stringify(skillSet) === JSON.stringify(existing) && config.skillSet !== undefined) {
       actions.push({ action: "keep-config", path: configPath, ...recorded });
     } else {
       config.skillSet = skillSet;
-      if (!dryRun) {
-        const destination = writablePath(configPath);
-        mkdirSync(dirname(destination), { recursive: true });
-        writeAtomically(destination, `${JSON.stringify(config, null, 2)}\n`, 0o600);
-      }
+      if (!dryRun) writeMyflowConfig(myflowHome(env), config);
       actions.push({ action: "write-config", path: configPath, ...recorded });
     }
   }

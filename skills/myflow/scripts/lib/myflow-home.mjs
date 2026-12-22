@@ -1,6 +1,8 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+
+import { temporaryName, writablePath } from "./file-writes.mjs";
 
 /**
  * The MyFlow home holds machine-local configuration and the personal store.
@@ -49,17 +51,27 @@ export function readArtifactConfig(home = myflowHome()) {
   return { location: artifacts.location, remote };
 }
 
+/**
+ * Writes the whole MyFlow configuration in `home`, readable by its owner only.
+ * A configuration kept as a link is written through its real path, so it
+ * stays a link.
+ */
+export function writeMyflowConfig(home, config) {
+  const destination = writablePath(myflowConfigPath(home));
+  mkdirSync(dirname(destination), { recursive: true });
+  const temporary = temporaryName(destination);
+  writeFileSync(temporary, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+  chmodSync(temporary, 0o600);
+  renameSync(temporary, destination);
+}
+
 export function writeArtifactConfig(home, { location, remote }) {
   if (!ARTIFACT_LOCATIONS.includes(location)) {
     throw new Error(`artifacts.location must be one of ${ARTIFACT_LOCATIONS.join(", ")}`);
   }
-  const path = myflowConfigPath(home);
   const config = readMyflowConfig(home) ?? {};
   config.artifacts = { ...config.artifacts, location, remote: remote ?? "none" };
-  mkdirSync(dirname(path), { recursive: true });
-  const temporaryPath = `${path}.${process.pid}.tmp`;
-  writeFileSync(temporaryPath, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
-  renameSync(temporaryPath, path);
+  writeMyflowConfig(home, config);
   return config;
 }
 

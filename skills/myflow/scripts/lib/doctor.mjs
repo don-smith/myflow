@@ -10,7 +10,7 @@
  * |--------------------|---------------------------------------------------------------|---------------------------------------------|
  * | `runtime.node`     | Node.js is older than 24                                      |                                             |
  * | `runtime.git`      | `git` is not on the PATH                                      |                                             |
- * | `command.wrapper`  | no `myflow`, or one that is not this skill set's              |                                             |
+ * | `command.wrapper`  | no `myflow`, or one that is not this skill set's              | it runs an older Claude Code plugin version |
  * | `command.path`     | `myflow` does not resolve on the PATH                         |                                             |
  * | `links.<folder>`   | a skill is not linked, or its name is taken by another entry | a stale link into this skill set remains     |
  * | `installs.<agent>` |                                                               | links and a plugin or package both load MyFlow |
@@ -20,10 +20,20 @@
  * | `version`          |                                                               | the release was edited, or is unknown       |
  * | `repository.map`   |                                                               | the repository has no map                   |
  *
- * Links are not needed when setup ran with `--no-links` (the configuration
- * records `skillSet.links: false`), or when the folder's agents load MyFlow
- * from a plugin or package and no MyFlow link is there: `links.<folder>` is
- * then ok. `installs.<agent>` warns only when an agent has both.
+ * Links are not needed when the folder's agents load MyFlow from a plugin or
+ * package and no MyFlow link is there: `links.<folder>` is then ok, whatever
+ * else holds a skill's name. When setup ran with `--no-links` (the
+ * configuration records `skillSet.links: false`) and no plugin or package was
+ * found for the folder's agents, `links.<folder>` is unknown: MyFlow may reach
+ * them in a way this check cannot see. `installs.<agent>` warns only when an
+ * agent has both links and a plugin or package.
+ *
+ * A Claude Code plugin keeps each version in its own folder. When this
+ * MyFlow runs from a plugin folder that Claude Code no longer records, and a
+ * recorded one holds MyFlow, `command.wrapper` warns and names setup from the
+ * recorded folder.
+ *
+ * The MyFlow configuration is read once per run.
  *
  * Everything that differs between machines is injectable: `root`, `cwd`,
  * `env` (`HOME`, the Codex home, `MYFLOW_HOME`, `PATH`, `SHELL`) and
@@ -42,11 +52,11 @@ import {
   piMyflowPackages,
   userHome,
 } from "./agent-folders.mjs";
-import { myflowConfigPath, myflowHome, readMyflowConfig, repositoryStoreDirectory } from "./myflow-home.mjs";
+import { myflowConfigPath, myflowHome, repositoryStoreDirectory } from "./myflow-home.mjs";
 import { resolveRepositoryContext } from "./repository-context.mjs";
 import { nodeVersionProblem } from "./runtime.mjs";
 import { cliPath, defaultBinFolder, inspectSkillFolder, isPackageRoot, readWrapper, skillNames, skillSetRoot } from "./setup.mjs";
-import { resolveVersion } from "./version.mjs";
+import { resolveVersion, scanReleaseRoot } from "./version.mjs";
 
 function check(id, status, detail, fix = "") {
   return { id, status, detail, fix };
@@ -80,10 +90,37 @@ function tilde(path, home) {
   return path === home ? "~" : path.startsWith(`${home}/`) ? `~/${path.slice(home.length + 1)}` : path;
 }
 
+/**
+ * The MyFlow configuration, read once: `{ path, state, value, message }`, where
+ * `state` is `read`, `missing` or `invalid`.
+ */
+function readConfig(env) {
+  const path = myflowConfigPath(myflowHome(env));
+  try {
+    return { path, state: "read", value: JSON.parse(readFileSync(path, "utf8")) };
+  } catch (error) {
+    return { path, state: error.code === "ENOENT" ? "missing" : "invalid", message: error.message };
+  }
+}
+
+/** Whether setup last ran with `--no-links`. */
+const ranWithoutLinks = (config) => config.value?.skillSet?.links === false;
+
 /** The setup command for `root`, with `--no-links` when setup last ran that way. */
-function setupCommand(root, env) {
-  const noLinks = readConfigQuietly(env)?.skillSet?.links === false;
-  return `node "${cliPath(root)}" setup${noLinks ? " --no-links" : ""}`;
+function setupCommand(root, config) {
+  return `node "${cliPath(root)}" setup${ranWithoutLinks(config) ? " --no-links" : ""}`;
+}
+
+/**
+ * The Claude Code plugin folder that replaced `root`: set when `root` is a
+ * plugin folder Claude Code no longer records, and a recorded one holds
+ * MyFlow. Otherwise null.
+ */
+function newerPluginFolder(root, claude) {
+  const real = realOrSelf(root);
+  if (!isPackageRoot(root) || !real.startsWith(`${realOrSelf(claude.pluginsFolder)}/`)) return null;
+  if (claude.installPaths.some((path) => realOrSelf(path) === real)) return null;
+  return claude.installPaths.find((path) => existsSync(cliPath(path))) ?? null;
 }
 
 /** The line that puts `bin` on the PATH, and the profile file it belongs in. */
@@ -111,7 +148,7 @@ function runtimeChecks(nodeVersion, env) {
   return checks;
 }
 
-function commandChecks(root, env) {
+function commandChecks(root, env, config, installs) {
   const expected = realOrSelf(cliPath(root));
   const bin = defaultBinFolder(env);
   const onThePath = onPath("myflow", env.PATH);
@@ -120,21 +157,26 @@ function commandChecks(root, env) {
 
   if (!candidate) {
     checks.push(check("command.wrapper", "fail", `No myflow command is on the PATH or in ${bin}.`,
-      `Run \`${setupCommand(root, env)}\` to write the wrapper.`));
+      `Run \`${setupCommand(root, config)}\` to write the wrapper.`));
   } else {
     const wrapper = readWrapper(candidate);
-    if (wrapper.kind === "wrapper" && wrapper.cli && realOrSelf(wrapper.cli) === expected) {
+    const newer = newerPluginFolder(root, installs.claude);
+    if (newer && ((wrapper.kind === "wrapper" && wrapper.cli && realOrSelf(wrapper.cli) === expected) || realOrSelf(candidate) === expected)) {
+      checks.push(check("command.wrapper", "warn",
+        `${candidate} runs MyFlow from ${root}, an older plugin version; Claude Code now loads the MyFlow plugin from ${newer}. Once Claude Code removes the old folder, myflow stops working.`,
+        `Run \`${setupCommand(newer, config)}\` to point the wrapper at the new plugin folder.`));
+    } else if (wrapper.kind === "wrapper" && wrapper.cli && realOrSelf(wrapper.cli) === expected) {
       checks.push(check("command.wrapper", "ok", `${candidate} runs ${cliPath(root)}`));
     } else if (wrapper.kind === "wrapper") {
       checks.push(check("command.wrapper", "fail",
         `${candidate} runs ${wrapper.cli ?? "an unreadable path"}, not this skill set's ${cliPath(root)}.`,
-        `Run \`${setupCommand(root, env)}\` to point the wrapper at this skill set.`));
+        `Run \`${setupCommand(root, config)}\` to point the wrapper at this skill set.`));
     } else if (realOrSelf(candidate) === expected) {
       checks.push(check("command.wrapper", "ok", `${candidate} links to ${cliPath(root)}`));
     } else {
       checks.push(check("command.wrapper", "fail",
         `${candidate} was not written by setup and does not run this skill set.`,
-        `Remove or rename ${candidate}, then run \`${setupCommand(root, env)}\`. Or run setup with --bin <folder> for a folder earlier on your PATH.`));
+        `Remove or rename ${candidate}, then run \`${setupCommand(root, config)}\`. Or run setup with --bin <folder> for a folder earlier on your PATH.`));
     }
   }
 
@@ -145,7 +187,7 @@ function commandChecks(root, env) {
       profileLine(dirname(candidate), env)));
   } else {
     checks.push(check("command.path", "fail", "myflow does not resolve on the PATH.",
-      `Run \`${setupCommand(root, env)}\`. ${profileLine(bin, env)}`));
+      `Run \`${setupCommand(root, config)}\`. ${profileLine(bin, env)}`));
   }
   return checks;
 }
@@ -158,14 +200,6 @@ function pluginInstalls(env) {
   return { claude, pi, codex, byFolder: { claude: claude.found, agents: [...pi.found, ...codex.found] } };
 }
 
-function readConfigQuietly(env) {
-  try {
-    return readMyflowConfig(myflowHome(env));
-  } catch {
-    return undefined;
-  }
-}
-
 /** Every agent skill folder, inspected against `root`. */
 function inspectFolders(root, env) {
   const names = skillNames(root);
@@ -175,39 +209,43 @@ function inspectFolders(root, env) {
   });
 }
 
-function linkChecks(root, env, folders, installs) {
+function linkChecks(root, env, config, folders, installs) {
   const names = skillNames(root);
   const home = userHome(env);
-  const noLinks = readConfigQuietly(env)?.skillSet?.links === false;
+  const noLinks = ranWithoutLinks(config);
   return folders.map(({ id: folderId, agents, path, inUse, found, hasLinks }) => {
     const id = `links.${folderId}`;
     const who = agents.join(" and ");
     if (!inUse) return check(id, "ok", `Skipped: ${who} not found in this home folder.`);
     const where = tilde(path, home);
     const myflowLinks = [...found.linked, ...found.outdated.map(({ name }) => name)];
-    if (noLinks) {
-      return hasLinks
-        ? check(id, "warn", `Setup ran with --no-links, but MyFlow links remain in ${where}: ${myflowLinks.join(", ")}.`,
-          `Remove those links from ${where} if a plugin or package gives ${who} MyFlow.`)
-        : check(id, "ok", `No links in ${where}: setup ran with --no-links.`);
-    }
     const providers = installs.byFolder[folderId] ?? [];
-    if (providers.length > 0 && !hasLinks && found.conflicts.length === 0) {
+    if (noLinks) {
+      if (hasLinks) {
+        return check(id, "warn", `Setup ran with --no-links, but MyFlow links remain in ${where}: ${myflowLinks.join(", ")}.`,
+          `Remove those links from ${where} if a plugin or package gives ${who} MyFlow.`);
+      }
+      return providers.length > 0
+        ? check(id, "ok", `No links in ${where}: setup ran with --no-links, and ${who} load MyFlow from a plugin or package (${providers.join(", ")}).`)
+        : check(id, "unknown", `No links in ${where}: setup ran with --no-links, and no MyFlow plugin or package was found for ${who}.`,
+          `If ${who} should use MyFlow, install it as a plugin or package, or run \`${setupCommand(root, { value: {} })}\` to link the skills.`);
+    }
+    if (providers.length > 0 && !hasLinks) {
       return check(id, "ok", `No links in ${where}: ${who} load MyFlow from a plugin or package (${providers.join(", ")}).`);
     }
     const problems = [];
     const fixes = [];
     if (found.missing.length > 0) {
       problems.push(`not linked in ${where}: ${found.missing.join(", ")}`);
-      fixes.push(`Run \`${setupCommand(root, env)}\`.`);
+      fixes.push(`Run \`${setupCommand(root, config)}\`.`);
     }
     if (found.outdated.length > 0) {
       problems.push(`linked to another MyFlow: ${found.outdated.map(({ name, target }) => `${name} -> ${target}`).join(", ")}`);
-      fixes.push(`Run \`${setupCommand(root, env)}\` to repoint them.`);
+      fixes.push(`Run \`${setupCommand(root, config)}\` to repoint them.`);
     }
     if (found.conflicts.length > 0) {
       problems.push(`taken by another entry: ${found.conflicts.map(({ name, target }) => (target ? `${name} -> ${target}` : name)).join(", ")}`);
-      fixes.push(`Move or remove ${found.conflicts.map(({ path: entry }) => tilde(entry, home)).join(", ")}, then run \`${setupCommand(root, env)}\`.`);
+      fixes.push(`Move or remove ${found.conflicts.map(({ path: entry }) => tilde(entry, home)).join(", ")}, then run \`${setupCommand(root, config)}\`.`);
     }
     if (found.stale.length > 0) {
       problems.push(`stale links to skills this skill set no longer has: ${found.stale.map(({ name }) => name).join(", ")}`);
@@ -271,25 +309,22 @@ function installChecks(root, env, folders, installs) {
   return checks;
 }
 
-function configCheck(root, env) {
-  const path = myflowConfigPath(myflowHome(env));
-  const shown = tilde(path, userHome(env));
-  let config;
-  try {
-    config = JSON.parse(readFileSync(path, "utf8"));
-  } catch (error) {
-    return error.code === "ENOENT"
-      ? check("config.file", "fail", `${shown} does not exist.`, `Run \`${setupCommand(root, env)}\` to create it.`)
-      : check("config.file", "fail", `${shown} cannot be read as JSON: ${error.message}`, `Fix or remove ${shown}, then run \`${setupCommand(root, env)}\`.`);
+function configCheck(root, env, config) {
+  const shown = tilde(config.path, userHome(env));
+  if (config.state === "missing") {
+    return check("config.file", "fail", `${shown} does not exist.`, `Run \`${setupCommand(root, config)}\` to create it.`);
   }
-  const folder = config?.skillSet?.folder;
+  if (config.state === "invalid") {
+    return check("config.file", "fail", `${shown} cannot be read as JSON: ${config.message}`, `Fix or remove ${shown}, then run \`${setupCommand(root, config)}\`.`);
+  }
+  const folder = config.value?.skillSet?.folder;
   if (folder === root) return check("config.file", "ok", `${shown} records this skill set.`);
-  if (config?.skillSet?.links === false && folder === undefined && isPackageRoot(root)) {
+  if (ranWithoutLinks(config) && folder === undefined && isPackageRoot(root)) {
     return check("config.file", "ok", `${shown} records a wrapper-only setup (--no-links); MyFlow runs from ${root}.`);
   }
   return check("config.file", "warn",
     folder ? `${shown} records the skill set ${folder}, not ${root}.` : `${shown} does not record a skill set folder.`,
-    `Run \`${setupCommand(root, env)}\` to record this skill set.`);
+    `Run \`${setupCommand(root, config)}\` to record this skill set.`);
 }
 
 function writableFolder(path) {
@@ -380,9 +415,20 @@ function versionCheck(root) {
   const commit = version.commit ? version.commit.slice(0, 12) : "unknown";
   if (version.source === "release" && version.edited) {
     const count = version.editedFiles.length;
+    // Intake cannot take in a link or special file, so those are removed instead.
+    const special = scanReleaseRoot(root).special.map(({ path }) => path);
+    const regular = version.editedFiles.filter(({ path }) => !special.some((entry) => path === entry || path.startsWith(`${entry}/`)));
+    const fixes = [
+      special.length > 0
+        ? `Remove ${special.join(", ")} from ${root}, or replace each with a regular file: they are links or special files, which intake cannot take in.`
+        : null,
+      regular.length > 0
+        ? "A maintainer runs `myflow intake` in a MyFlow clone to bring the edits into the repository, then releases again."
+        : null,
+    ].filter(Boolean);
     return check("version", "warn",
       `MyFlow ${version.version}, edited since release ${commit} (${count} ${count === 1 ? "file" : "files"}): ${version.editedFiles.map(({ path, change }) => `${path} (${change})`).join(", ")}.`,
-      "A maintainer runs `myflow intake` in a MyFlow clone to bring the edits into the repository, then releases again.");
+      fixes.join(" "));
   }
   if (version.source === "release") return check("version", "ok", `MyFlow ${version.version}, release ${commit}.`);
   if (version.source === "package") return check("version", "ok", `MyFlow ${version.version} from package.json, commit ${commit}.`);
@@ -415,14 +461,15 @@ export async function doctor({
     context = undefined;
   }
 
+  const config = readConfig(env);
   const folders = inspectFolders(root, env);
   const installs = pluginInstalls(env);
   const checks = [
     ...runtimeChecks(nodeVersion, env),
-    ...commandChecks(root, env),
-    ...linkChecks(root, env, folders, installs),
+    ...commandChecks(root, env, config, installs),
+    ...linkChecks(root, env, config, folders, installs),
     ...installChecks(root, env, folders, installs),
-    configCheck(root, env),
+    configCheck(root, env, config),
     await storeCheck(root, directory, env, context !== undefined),
     ...accessChecks(root, env),
     versionCheck(root),

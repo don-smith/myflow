@@ -42,6 +42,12 @@
  *   not read through such an entry either; it lists it as conflicted.
  * - It writes each file to a temporary name and renames it into place.
  *
+ * In the clone, release and intake read and write only regular files. A
+ * tracked link or submodule among the released paths (`skills`, `skillset`,
+ * `skillset/README.md` or anything under `skills/` a release carries) makes
+ * both refuse with `NOT_REGULAR`, because a release would copy whatever it
+ * points at and intake would write through it.
+ *
  * When the skill set was released from a commit that is not an ancestor of
  * this clone's `HEAD`, the release still goes ahead and warns in `warnings`:
  * the clone may be behind, and the release may roll changes back.
@@ -51,6 +57,7 @@ import { createHash } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -66,6 +73,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 
+import { temporaryName } from "./file-writes.mjs";
 import { myflowConfigPath, myflowHome, readMyflowConfig } from "./myflow-home.mjs";
 import {
   RELEASE_MANIFEST_PATH,
@@ -158,12 +166,43 @@ function skillSetFolder(path, flag) {
   return { folder, real: realpathSync(folder) };
 }
 
-/** `{ <skill set path>: <repository path> }` for every file the clone releases. */
+// Git index modes for a link and a submodule.
+const LINK_MODES = new Map([["120000", "link"], ["160000", "submodule"]]);
+
+/**
+ * `{ <skill set path>: <repository path> }` for every file the clone releases.
+ * Throws `NOT_REGULAR` when a released path, or a folder that holds one, is
+ * tracked as a link or submodule, or is not a regular file on disk.
+ */
 function releaseSources(root) {
   const sources = {};
-  for (const path of zeroSeparated(git(root, ["ls-files", "-z", "--", "skills", SKILL_SET_README_SOURCE]))) {
+  const special = [];
+  const entries = zeroSeparated(git(root, ["ls-files", "-s", "-z", "--", "skills", "skillset"]));
+  for (const entry of entries) {
+    const tab = entry.indexOf("\t");
+    const mode = entry.slice(0, entry.indexOf(" "));
+    const path = entry.slice(tab + 1);
     const target = releasedPath(path);
-    if (target && existsSync(join(root, path))) sources[target] = path;
+    const covers = path === "skills" || path === "skillset" || path === SKILL_SET_README_SOURCE;
+    if (!target && !covers) continue;
+    if (LINK_MODES.has(mode)) {
+      special.push({ path, kind: LINK_MODES.get(mode) });
+      continue;
+    }
+    if (!target) continue;
+    let stats;
+    try {
+      stats = lstatSync(join(root, path));
+    } catch {
+      continue;
+    }
+    if (stats.isFile()) sources[target] = path;
+    else special.push({ path, kind: stats.isSymbolicLink() ? "link" : "special file" });
+  }
+  if (special.length > 0) {
+    throw failure("NOT_REGULAR",
+      `The clone at ${root} tracks released paths that are not regular files: ${describeSpecial(special)}. Release and intake would read or write through them, so nothing was written. Replace each with a regular file, commit, then run the command again.`,
+      { special });
   }
   return sources;
 }
@@ -184,10 +223,6 @@ function readIntakeRecord(root) {
 function isAncestor(root, ancestor, commit) {
   if (typeof ancestor !== "string") return false;
   return spawnSync("git", ["merge-base", "--is-ancestor", ancestor, commit], { cwd: root, stdio: "ignore" }).status === 0;
-}
-
-function temporaryName(path) {
-  return `${path}.${process.pid}.tmp`;
 }
 
 function writeAtomically(path, text) {
@@ -353,8 +388,7 @@ export function intake({ cwd = process.cwd(), from, base, now = new Date() }) {
 
   const baseFiles = new Set(zeroSeparated(git(root, ["ls-tree", "-r", "-z", "--name-only", baseCommit, "--", "skills", SKILL_SET_README_SOURCE]))
     .filter((path) => releasedPath(path) !== null));
-  const cloneFiles = new Set(zeroSeparated(git(root, ["ls-files", "-z", "--", "skills", SKILL_SET_README_SOURCE]))
-    .filter((path) => releasedPath(path) !== null && existsSync(join(root, path))));
+  const cloneFiles = new Set(Object.values(releaseSources(root)));
   const scan = scanReleaseRoot(source.folder);
   const skillSetDigests = scan.files;
   const specialPaths = scan.special.map(({ path }) => repositoryPath(path));

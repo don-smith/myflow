@@ -37,7 +37,7 @@ Your agent reads the skills through the links, so a new revision reaches every a
 
 If an agent also has MyFlow installed as a plugin or a package, it loads every skill twice. `doctor` reports this under `installs.claude`, `installs.pi` and `installs.codex`. Remove the plugin or the package, then run `myflow doctor` again.
 
-Setup repoints a link into another MyFlow folder's `skills/<name>`, such as one it made earlier into an old plugin version, to this skill set. Any other entry with a skill's name stays a conflict.
+Setup repoints a link into another MyFlow folder's `skills/<name>`, such as one it made earlier into an old plugin version, to this skill set. It also repoints a link that ends in `skills/<name>` but no longer resolves. Setup cannot tell whether it made such a link, so it reports each repoint, and `--dry-run` lists them first. Any other entry with a skill's name stays a conflict.
 
 ### Read the doctor report
 

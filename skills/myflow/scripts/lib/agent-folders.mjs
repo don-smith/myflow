@@ -43,6 +43,7 @@ export function agentPaths(env = process.env) {
       root: join(home, ".claude"),
       skills: join(home, ".claude", "skills"),
       settings: join(home, ".claude", "settings.json"),
+      plugins: join(home, ".claude", "plugins"),
       installedPlugins: join(home, ".claude", "plugins", "installed_plugins.json"),
     },
     agents: { root: join(home, ".agents"), skills: join(home, ".agents", "skills") },
@@ -122,16 +123,30 @@ export function claudeAccess(target, env = process.env) {
 
 /**
  * The MyFlow plugin entries Claude Code has installed: keys starting with
- * `myflow@` in its installed plugins file. Returns `{ inUse, path, found }`.
+ * `myflow@` in its installed plugins file. Returns `{ inUse, path, found,
+ * installPaths, pluginsFolder }`: `installPaths` holds the absolute
+ * `installPath` of each record (each plugin version has its own folder), and
+ * `pluginsFolder` is the folder Claude Code keeps plugins in.
  */
 export function claudeMyflowPlugins(env = process.env) {
   const paths = agentPaths(env);
   const installed = readJson(paths.claude.installedPlugins);
   const plugins = installed.value?.plugins ?? installed.value ?? {};
-  const found = typeof plugins === "object" && !Array.isArray(plugins)
+  const found = typeof plugins === "object" && plugins !== null && !Array.isArray(plugins)
     ? Object.keys(plugins).filter((key) => key.startsWith("myflow@"))
     : [];
-  return { inUse: existsSync(paths.claude.root), path: paths.claude.installedPlugins, found };
+  const installPaths = found
+    .flatMap((key) => (Array.isArray(plugins[key]) ? plugins[key] : [plugins[key]]))
+    .map((record) => record?.installPath)
+    .filter((path) => typeof path === "string" && isAbsolute(path))
+    .map((path) => resolve(path));
+  return {
+    inUse: existsSync(paths.claude.root),
+    path: paths.claude.installedPlugins,
+    found,
+    installPaths,
+    pluginsFolder: paths.claude.plugins,
+  };
 }
 
 const NAMES_MYFLOW = /(^|[/:@\\])myflow([@/#.:\\]|$)/i;
