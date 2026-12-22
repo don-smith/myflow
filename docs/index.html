@@ -743,7 +743,7 @@
     <h2>One seam for every stage edge</h2>
     <p>
       No skill assembles journal events or invents an idempotency key. Every boundary goes through
-      <code>stage-boundary.mjs</code>, which records the transition, digests the artifact, links the
+      <code>myflow stage</code>, which records the transition, digests the artifact, links the
       previous event, takes an append lock and returns a receipt. The journal never decides whether the work may return to an earlier stage.
     </p>
   </div>
@@ -798,6 +798,54 @@
         Lifecycle writes depend on no host and no external service. Where a skill would rather ask a
         structured question, it uses the host's facility if there is one and plain text if there is not —
         the wording and the choices never change with the host.
+      </p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="section-head">
+    <h2>One command, one source</h2>
+    <p>
+      Skills reach MyFlow's scripts only through the <code>myflow</code> command on the PATH, so they work
+      from any repository and through linked skill folders. The repository is the source; a Cloudless
+      skill set is a release of it. MyFlow needs Node.js 24 or later.
+    </p>
+  </div>
+
+  <div class="practices">
+    <div class="practice">
+      <h3>Set up a machine</h3>
+      <p>
+        Join the MyFlow skill set, then run <code>node &lt;skill set folder&gt;/skills/myflow/scripts/cli.mjs setup</code>
+        once. Setup links every skill folder into the agent skill folders, writes the <code>myflow</code>
+        command and never replaces an entry it did not make. Plugin users run it too, and again after
+        each plugin update.
+      </p>
+    </div>
+    <div class="practice">
+      <h3>One readiness check</h3>
+      <p>
+        <code>myflow doctor</code> checks the runtime, the command, the links, duplicate installs, the
+        configuration, the artifact store, agent access and the installed version. Each problem comes
+        with its fix. <code>onboard</code> runs it first.
+      </p>
+    </div>
+    <div class="practice">
+      <h3>Release, then take edits back</h3>
+      <p>
+        A maintainer runs <code>myflow release</code> to copy the skills, without tests, into the skill set
+        with a <code>release.json</code> of the version, commit and file digests.
+        <code>myflow intake</code> brings team edits back into a clone for review. A release never
+        overwrites edits that intake has not brought in.
+      </p>
+    </div>
+    <div class="practice">
+      <h3>A pointer in the repository</h3>
+      <p>
+        <code>onboard</code> can add a short MyFlow section to <code>AGENTS.md</code>. It names the Cloudless
+        Workspace and the skill set, and says to run <code>myflow doctor</code>. It names no agent and no
+        artifact repository.
       </p>
     </div>
   </div>

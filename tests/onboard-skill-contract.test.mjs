@@ -49,3 +49,35 @@ test("initial map consumers defer to onboarding-discovered paths", async () => {
 
   assert.match(domainModeling, /repository-map\.md/);
 });
+
+/** Agents MyFlow documents. The repository pointer names none of them (D4). */
+const AGENT_NAMES = /\b(claude|codex|cursor|opencode|kilo|pi)\b/i;
+
+test("onboard checks the install with myflow doctor before any other myflow command", async () => {
+  const skill = await read("skills/onboard/SKILL.md");
+  const commands = [...skill.matchAll(/\bmyflow (\w+)/g)].map((match) => match[1]);
+
+  assert.equal(commands[0], "doctor", `the first myflow command is ${commands[0]}, not doctor`);
+  assert.ok(skill.indexOf("myflow doctor") < skill.indexOf("myflow map discover"));
+  assert.match(skill, /node <myflow skill folder>\/scripts\/cli\.mjs setup/);
+  assert.match(skill, /then run `myflow doctor` again/i);
+});
+
+test("onboard offers a repository pointer section that names no agent and no artifact repository", async () => {
+  const [skill, pointer] = await Promise.all([
+    read("skills/onboard/SKILL.md"),
+    read("skills/onboard/templates/repository-pointer.md"),
+  ]);
+
+  assert.match(skill, /templates\/repository-pointer\.md/);
+  assert.match(skill, /AGENTS\.md/);
+  assert.match(skill, /CLAUDE\.md/);
+  assert.match(skill, /no agent and no artifact repository/i);
+
+  assert.match(pointer, /Cloudless Workspace/);
+  assert.match(pointer, /<Cloudless Workspace>/, "the person supplies the Workspace name");
+  assert.match(pointer, /MyFlow skill set/);
+  assert.match(pointer, /run `myflow doctor`/i);
+  assert.doesNotMatch(pointer, AGENT_NAMES);
+  assert.doesNotMatch(pointer, /artifact (repository|store)|myflow-artifacts|\bremote\b|git@|https?:\/\//i);
+});

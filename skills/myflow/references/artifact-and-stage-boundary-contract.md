@@ -18,6 +18,18 @@ It emits only JSON metadata (`found`, `source`, `mapPath`, a normalized identity
 
 A missing result is explicit, not an invitation to invent policy. `onboard` uses `target` to obtain the preferred writable global target. A malformed origin and a non-Git directory return machine-readable diagnostics; do not fall back silently from a malformed origin. Existing repository-local maps remain supported and authoritative; no legacy map or flat artifact is bulk-migrated. Personal maps, onboarding records, and private observations are global. Workstream artifacts live in the resolved workstream root described under [Artifact store](#artifact-store).
 
+## The `myflow` command
+
+Skills reach MyFlow's shared scripts only through the `myflow` command on the PATH, never through a relative script path. `myflow` runs `skills/myflow/scripts/cli.mjs` by its real path, so it works from any folder and through a linked skill folder. A skill passes the target repository with `--cwd <git-root>` or `--repository-root <git-root>`. When `myflow` is not found, or reports a problem with the install, the skill stops and asks the person to run `myflow doctor`. Where `myflow` is not on the PATH yet, the same check runs as `node scripts/cli.mjs doctor` from the installed `myflow` skill folder.
+
+`myflow setup` prepares a machine: it links each skill folder into the agent skill folders it knows, writes the `myflow` command and records the skill set folder in `<MYFLOW_HOME>/config/myflow.json`. It never replaces an entry it did not make. `myflow doctor` is the single readiness check. It reports each check's `id`, `status`, `detail` and `fix`, and exits with status 1 when a check fails. Both commands need Node.js 24 or later, as every MyFlow script does.
+
+### Release channel
+
+The MyFlow repository is the source. A Cloudless skill set is a release of it, and tests stay in the repository. In a clean clone, `myflow release --to <skill set folder>` copies the tracked files under `skills/`, except tests, and writes `release.json` into the `myflow` skill folder: the schema `myflow-release/v1`, the `version`, the `commit`, `releasedAt`, and a SHA-256 digest of every released file. `myflow intake --from <skill set folder>` brings edits made in the skill set back into a clone for review, with a three-way merge against the release commit. It never commits. `myflow skillset status` lists those edits. A release refuses while the skill set holds edits that intake has not brought in.
+
+MyFlow's version comes from `release.json` when it is present, and reports any file edited since that release. Otherwise it comes from the clone's `package.json` and Git commit, and otherwise it is unknown. `myflow version`, `myflow doctor` and the stage feedback record report the same version. A skill set publishes no artifact location: artifact storage stays each person's configuration.
+
 ## Principles
 
 - A stage artifact is the authoritative record of that stage's outcome. A downstream stage consumes it; it does not replace its upstream decision record.

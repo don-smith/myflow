@@ -6,9 +6,10 @@ argument-hint: "[initial | refresh | missing requirement]"
 
 # Onboard
 
-Create or refresh compact repository knowledge through the shipped resolver, never an assumed local path:
+Check the install first. Then create or refresh compact repository knowledge through the shipped resolver, never an assumed local path:
 
 ```text
+myflow doctor --cwd <git-root>
 myflow map discover --cwd <git-root>
 myflow map target --cwd <git-root>
 ```
@@ -24,27 +25,38 @@ An onboarding run writes or updates the resolved repository map and, for a perso
 <map-parent>/onboarding/evaluations/<timestamp>_<initial|refresh>.md
 ```
 
-A repository-local map remains authoritative and compatible. Follow its tracking/retention policy for its run and evaluation records. Workstream artifacts go wherever the developer's artifact storage settings put them (step 4); never move them without `myflow artifacts import`.
+A repository-local map remains authoritative and compatible. Follow its tracking/retention policy for its run and evaluation records. Workstream artifacts go wherever the developer's artifact storage settings put them (step 5); never move them without `myflow artifacts import`.
 
 ## Flow
 
-1. Resolve/preserve the map → 2. Inspect before asking → 3. Confirm material unknowns → 4. Settle artifact storage → 5. Write map/report → 6. Prepare evaluation → 7. State readiness
+1. Check the install → 2. Resolve/preserve the map → 3. Inspect before asking → 4. Confirm material unknowns → 5. Settle artifact storage → 6. Write map/report → 7. Prepare evaluation → 8. Offer the repository pointer → 9. State readiness
 
-### 1. Resolve and preserve existing knowledge
+### 1. Check the install
+
+Run `myflow doctor --cwd <git-root>` before any other MyFlow command. It prints one JSON report. Each check has an `id`, a `status` (`ok`, `warn`, `fail` or `unknown`), a `detail` and a `fix`.
+
+- If the shell cannot find `myflow`, run `node <myflow skill folder>/scripts/cli.mjs setup` once. `<myflow skill folder>` is the installed `myflow` skill folder, beside this skill. Then run `myflow doctor` again.
+- If `myflow` is still not found, run `node <myflow skill folder>/scripts/cli.mjs doctor` instead. Give the person the fix from its `command.path` check: setup has written the command, and only the PATH is missing.
+- For each `fail` check, show the person its `detail` and `fix`, and ask them to apply the fix. Do not apply a fix that changes their agent settings or shell profile yourself.
+- Report each `warn` check and continue. A `warn` from `repository.map` is expected when this repository has no map yet.
+
+Do not run `setup` when `myflow` is already on the PATH. Setup links skill folders into agent folders. A person who installs MyFlow another way decides whether they want that.
+
+### 2. Resolve and preserve existing knowledge
 
 Start at the Git root and run `discover`. Record its selected path in all frontmatter. If `found`, read that map and every named applicable instruction file. Preserve confirmed entries; correct only evidence-disproved entries.
 
 If no map exists, run `target`. Use its `mapPath` as the preferred writable location; create its parent only after discovery and developer decisions are complete. Do not create a tracked local map merely because `.myflow/` is available. The exception is a repository-only install: when `discover` reports `storeMode: "checkout"` with `storeFallback: false` and MyFlow's scripts live inside this repository, offer to write the map at `.myflow/repository-map.md` so it travels with the repository. The explicit `--map <path>` option is only for approved exceptional locations. A non-Git or malformed-origin diagnostic is actionable: ask for a valid repository or an explicit override; do not invent a fallback.
 
-### 2. Inspect before asking
+### 3. Inspect before asking
 
 Inspect applicable instruction files, manifests/task runners, CI, documentation, status/changelog/runbook locations, ADR/glossary candidates, local skills/templates, and Git delivery conventions. Record each source and what it establishes. This is discovery, not an architecture review; recommend a dedicated assessment only when evidence warrants it.
 
-### 3. Ask only material unresolved questions
+### 4. Ask only material unresolved questions
 
 Ask only where an answer changes operation: required checks/manual verification; documentation and delivery policy; glossary/ADR sources; artifact retention; local capabilities; approvals and sensitive-data constraints. **Unknown** is valid. Do not invent commands, policies, or paths.
 
-### 4. Settle artifact storage
+### 5. Settle artifact storage
 
 Run `myflow artifacts status --cwd <git-root>`. When it reports `configured: false`, ask the developer, one question at a time:
 
@@ -53,19 +65,27 @@ Run `myflow artifacts status --cwd <git-root>`. When it reports `configured: fal
 
 Then run `myflow artifacts init --location <home|checkout> [--remote <url> | --no-remote]` and report its `warnings`. These settings are personal configuration in `<MYFLOW_HOME>/config/myflow.json`; never write them into the repository map or name a particular artifact repository in repository files. If `status` lists `needsImport`, offer `artifacts import`. If the developer declines to decide, leave the configuration absent; MyFlow then follows the install location.
 
-### 5. Write the map and report
+### 6. Write the map and report
 
 Read `templates/repository-map.md` and `templates/onboarding-report.md`. Fill them from evidence. The map points to authoritative sources rather than copying policy; those sources win on conflict. Use a punctuation-safe ISO timestamp and record the **resolved repository-map path** in the map, report, and evaluation frontmatter.
 
 Include **MyFlow capability gaps** in the report for needs no current skill handles. Do not expand this run to solve them.
 
-### 6. Prepare evaluation and telemetry handoff
+### 7. Prepare evaluation and telemetry handoff
 
 Read `templates/onboarding-evaluation.md`; write its pending record beside the report and link all three records. Telemetry is optional. Never send source, credentials, tokens, personal data, sensitive repository identifiers, or the original remote URL without explicit approval.
 
-### 7. Present readiness
+### 8. Offer the repository pointer
 
-Report the resolved map, report, and evaluation paths; the artifact store mode, workstream root, and whether a remote is configured; confirmed sources/material unknowns; `ready`, `provisional`, or `blocked` status; next safe action; and any specialist recommendation. A missing map alone does not block ordinary low-risk Scope work once onboarding has written its target.
+Offer to add a short MyFlow section to the repository's agent instructions file, so any agent that opens the repository knows where MyFlow comes from. Use `AGENTS.md`. If the repository keeps its agent instructions in `CLAUDE.md` and has no `AGENTS.md`, use `CLAUDE.md`. Do not create a second instructions file.
+
+Read `templates/repository-pointer.md`. Ask the person for the name of the Cloudless Workspace that provides the MyFlow skill set, and put it in place of `<Cloudless Workspace>`. Do not guess the name. If they decline, or the repository does not get MyFlow from a Cloudless Workspace, skip this step.
+
+The section names the Cloudless Workspace and the MyFlow skill set, and says to run `myflow doctor`. It names no agent and no artifact repository: agent choice and artifact storage are each person's own configuration. If the file already has a MyFlow section, update it in place. Show the person the change; never commit it for them.
+
+### 9. Present readiness
+
+Report the `doctor` checks that are not `ok`; the resolved map, report, and evaluation paths; whether the repository pointer was added; the artifact store mode, workstream root, and whether a remote is configured; confirmed sources/material unknowns; `ready`, `provisional`, or `blocked` status; next safe action; and any specialist recommendation. A missing map alone does not block ordinary low-risk Scope work once onboarding has written its target.
 
 ## Consumer contract
 

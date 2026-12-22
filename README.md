@@ -8,9 +8,26 @@ For the whole workflow on one page — the chain of artifacts, the stage gates, 
 
 ## Install
 
-Pick the section for your agent, then read [First use in a repository](#first-use-in-a-repository).
+MyFlow needs Node.js 24 or later and Git. Its scripts stop with a clear message on an older Node.js.
 
-Every command below is taken from that host's own documentation. Installing into Claude Code, Codex, Cursor, and Pi has been confirmed by a real install; Kilo Code and OpenCode have not. The Claude Code manifests are additionally machine-checked (`claude plugin validate .`).
+There are two ways to install MyFlow. A team that uses Cloudless joins the MyFlow skill set, which serves Claude Code, Codex and Pi from one folder. Anyone else installs the plugin or package for their agent. Pick one way per agent: an agent that has both loads every skill twice. Then read [First use in a repository](#first-use-in-a-repository).
+
+### Cloudless skill set
+
+The skill set is a release of this repository, kept in a Cloudless Workspace. Cloudless keeps everyone's copy at the same revision, and a new revision reaches every agent with no reinstall.
+
+1. In Cloudless, open **Skill Sets** and join MyFlow into a folder on your computer.
+2. Run setup once:
+
+   ```bash
+   node <skill set folder>/skills/myflow/scripts/cli.mjs setup
+   ```
+
+3. Run `myflow doctor`, and apply each fix it reports until no check is `fail`.
+
+Setup links every skill folder into `~/.claude/skills` and `~/.agents/skills`, writes the `myflow` command to `~/.local/bin/myflow`, and records the skill set folder in `~/.myflow/config/myflow.json`. It never replaces a file or link that it did not make. The skill set's own [README](skillset/README.md) covers each step, the `doctor` checks and the agent access settings.
+
+For a plugin or package install, pick the section for your agent. Every command below is taken from that host's own documentation. Installing into Claude Code, Codex, Cursor, and Pi has been confirmed by a real install; Kilo Code and OpenCode have not. The Claude Code manifests are additionally machine-checked (`claude plugin validate .`).
 
 ### Claude Code
 
@@ -85,10 +102,23 @@ That CLI is third party. To avoid it, copy the skill directories by hand instead
 
 Kilo Code invokes a skill by name; OpenCode uses `/scope`.
 
+### Put `myflow` on the PATH after a plugin or package install
+
+Skills run MyFlow's shared scripts through the `myflow` command, so the command must be on the PATH. A Cloudless skill set install gets it from setup. After a plugin or package install, run setup from the folder the plugin or package was installed into:
+
+```bash
+node <install folder>/skills/myflow/scripts/cli.mjs setup
+myflow doctor
+```
+
+A Claude Code plugin moves to a new folder with each plugin version. After each plugin update, run setup again from the new folder. Until you do, `doctor` reports that the `myflow` command runs an old version. An `npm install -g` of this package also puts `myflow` on the PATH, through `package.json` `bin`.
+
+Setup also links the skills into `~/.claude/skills` and `~/.agents/skills`. An agent that loads the plugin and those links sees every skill twice, and `doctor` reports the plugin under `installs.*`. Add `--dry-run` to see what setup would write before it writes anything, and `--agent claude` or `--agent agents` to link into one folder only.
+
 ## First use in a repository
 
 1. Start your agent in the target repository.
-2. Run the `onboard` skill. It resolves or creates the repository map, then asks where your workstream artifacts should live.
+2. Run the `onboard` skill. It runs `myflow doctor` first, resolves or creates the repository map, then asks where your workstream artifacts should live. It can also add a short MyFlow section to the repository's `AGENTS.md`, or to `CLAUDE.md` when the repository uses that file instead. The section names the Cloudless Workspace that provides MyFlow and tells the next person to run `myflow doctor`. It names no agent and no artifact repository.
 3. Start work with the `scope` skill and a rough idea.
 4. Follow each artifact's recommended next action.
 
@@ -151,9 +181,9 @@ When work needs correction, record the finding and enter the owning stage. Retur
 
 `design` is a collaborative Plan step for material structural decisions; it is not mandatory for lightweight work. `research`, `prototype`, `domain-modeling`, `discover`, and `tdd` are selected only when the work needs them.
 
-A fresh session runs `node skills/myflow/scripts/resolve-repository-map.mjs discover --cwd <git-root>`, reads the map it selects, then reads `workstream.md` and the authoritative stage artifact. Small work uses the lightweight path; structural work adds Design and a full plan.
+A fresh session runs the repository-map resolver, `myflow map discover --cwd <git-root>`, reads the map it selects, then reads `workstream.md` and the authoritative stage artifact. Small work uses the lightweight path; structural work adds Design and a full plan.
 
-Every stage edge (entered, accepted, how it went, completed) is recorded by one command, `stage-boundary.mjs`, which also syncs. Both the one-question stage pulse and the sync are non-blocking: a declined answer or an unreachable remote is reported and never stops the work.
+Every stage edge (entered, accepted, how it went, completed) is recorded by one command, `myflow stage`, which also syncs. Both the one-question stage pulse and the sync are non-blocking: a declined answer or an unreachable remote is reported and never stops the work.
 
 The normative details live in:
 
@@ -187,9 +217,92 @@ MyFlow writes a next action as "the `plan` skill with `<path>`", because each ag
 
 The last two rows are a real limitation, not an oversight. If you run Kilo Code or OpenCode, expect to say no occasionally.
 
+## The `myflow` command
+
+`myflow` is MyFlow's single entry point. It runs `skills/myflow/scripts/cli.mjs` and works from any folder. Commands that act on a repository take `--cwd <directory>` or `--repository-root <git-root>`. Every command prints JSON, except `help` and usage errors. A usage error exits with status 2. Run a command group with no arguments to see its own usage.
+
+| Command | What it does |
+|---|---|
+| `myflow map discover\|target [--cwd <directory>] [--map <path>]` | Selects the repository map, and reports the artifact store's `workstreamRoot`, `storeMode` and `storeFallback`. |
+| `myflow stage <subcommand> …` | Records a stage edge in the lifecycle journal, then syncs. |
+| `myflow journal <validate\|event command> …` | Validates a lifecycle journal, or records the events `stage` does not own. |
+| `myflow artifacts <init\|sync\|import\|pull\|status> …` | Manages the artifact store. See [Where artifacts live](#where-artifacts-live). |
+| `myflow version` | Prints the installed version and commit, and whether the release was edited. |
+| `myflow setup [--bin <directory>] [--agent claude\|agents]... [--dry-run]` | Links the skills into agent folders, writes the `myflow` command and records the skill set folder. |
+| `myflow doctor [--cwd <directory>]` | Reports whether this machine is ready, with a fix for each problem. Exits with status 1 when a check fails. |
+| `myflow release --to <skill set folder> [--cwd <clone>]` | Releases a clone into a skill set folder. |
+| `myflow intake --from <skill set folder> [--base <commit>] [--cwd <clone>]` | Brings skill set edits into a clone for review. |
+| `myflow skillset status [--from <skill set folder>]` | Lists the skill set's edits since its last release. |
+
+The version comes from `skills/myflow/release.json` in a skill set. In a clone or a plugin install, it comes from `package.json` and `git rev-parse HEAD`. `doctor` and the stage-boundary receipts report the same version.
+
+## Maintain the skill set
+
+This section is for maintainers. The repository is the source of the Cloudless skill set, and the skill set is a release channel: tests, manifests and development files stay here. Three commands carry MyFlow between a clone and the folder Cloudless maps for the skill set.
+
+Run them in a clean clone, or pass `--cwd <clone>`. They act on the clone that holds the working folder, not on the copy of `cli.mjs` that runs them, so the `myflow` command on your PATH works from any clone.
+
+### Release the clone into the skill set
+
+```bash
+myflow release --to <skill set folder>
+```
+
+Release needs a clean working tree. It copies every tracked file under `skills/`, except tests (`*.test.*`), and copies `skillset/README.md` to the skill set's `README.md`. It deletes the files the previous release carried that this release does not. It writes `skills/myflow/release.json`:
+
+```json
+{
+	"schemaVersion": "myflow-release/v1",
+	"version": "<package.json version>",
+	"commit": "<clone HEAD>",
+	"releasedAt": "<ISO time>",
+	"files": { "<path>": "<sha256>" }
+}
+```
+
+`files` lists `README.md` and every released file under `skills/`, except `release.json` itself. Release never reads or writes `skillset.json`, or any file outside `skills/` and `README.md`. Its JSON result names the `basis` it accepted, the `changed` and `deleted` files and the manifest. Publishing stays your decision: review the change on the Skill Sets page, then publish a revision.
+
+A release never overwrites edits that intake has not brought in. Release goes ahead only when the skill set's released files match, by digest, one of these:
+
+- the files in its `release.json` (`basis: manifest`);
+- nothing, in an empty folder (`basis: empty`);
+- exactly what this release would write, when the skill set has no `release.json` (`basis: matches-release`);
+- the files the last `myflow intake` from that folder read, when that intake ran at `HEAD` or an ancestor of it (`basis: intake`).
+
+Otherwise release refuses with status 1, lists the files and names the `intake` command to run. Nothing is written.
+
+### Bring team edits into the clone
+
+```bash
+myflow skillset status [--from <skill set folder>]
+myflow intake --from <skill set folder>
+```
+
+`skillset status` lists the files changed, added or removed since the last release, with no Git access. `--from` defaults to the skill set folder that setup recorded. `doctor` reports the same edits under `version`.
+
+Intake needs a clean working tree, and it never commits. Its base is the commit in the skill set's `release.json`. For each file, it compares the base, the clone and the skill set:
+
+- If only the clone changed the file, intake skips it.
+- If only the skill set changed it, intake takes the skill set's version, including additions and deletions.
+- If both changed it, intake runs `git merge-file`. Overlapping changes leave conflict markers labelled `clone`, `base` and `skill set`.
+
+The JSON result lists `taken`, `merged`, `conflicted`, `ignored` and a `skipped` count. `ignored` names skill set files that a release never carries, such as tests. Review the result with `git diff`, resolve any conflicts and run `npm test`. To decline a taken or merged file, restore it with `git restore <path>`. To decline a file intake added, delete it. Commit what you keep, then release again.
+
+Intake records the skill set files it read in the clone's Git folder, at `$(git rev-parse --git-path myflow-intake.json)`. That record is what lets release accept a skill set whose edits you merged, reworked or declined. Release removes the record after use. Any change to the skill set after intake makes the record stale, and release refuses again.
+
+### Release a skill set for the first time
+
+A skill set made before releases existed has no `release.json`, so intake has no base. Pass the commit the skill set was made from:
+
+```bash
+myflow intake --from <skill set folder> --base <commit>
+```
+
+Review and commit the result as above, then run `myflow release`. Use `--base` only for a skill set with no `release.json`. If the skill set has one, a `--base` that disagrees with it is a usage error.
+
 ## What ships
 
-The core skills, including `story`, the artifact-store and stage-boundary scripts they call, and the two contract documents. Four manifests describe the same `skills/` tree to four ecosystems:
+The core skills, including `story`, the `myflow` command and the scripts behind it, and two documents: the one-page overview (`docs/index.html`) and the workflow status record. The artifact and stage-boundary contract ships inside the `myflow` skill. Four manifests describe the same `skills/` tree to four ecosystems:
 
 | Manifest | Read by |
 |---|---|
@@ -198,7 +311,9 @@ The core skills, including `story`, the artifact-store and stage-boundary script
 | `.agents/plugins/marketplace.json` | Codex, as the catalog `codex plugin marketplace add` reads |
 | `package.json` (`pi`, `bin`, `files`) | Pi, and `npm`/`npx` |
 
-MyFlow has no runtime dependencies. Every script under `skills/` imports only Node builtins and its own siblings, so a clone installs with any package manager and needs no install step at all.
+MyFlow has no runtime dependencies. Every script under `skills/` imports only Node builtins and its own siblings, so a clone installs with any package manager and needs no install step at all. The scripts need Node.js 24 or later.
+
+The npm package ships no tests and no `skills/myflow/release.json`. Of `docs/`, it ships `docs/index.html` and `docs/myflow-workflow-status-and-alignment.md`. The contract ships with the skills, at `skills/myflow/references/artifact-and-stage-boundary-contract.md`. The skill set README's source is `skillset/README.md`, which only `myflow release` ships.
 
 ## Development
 

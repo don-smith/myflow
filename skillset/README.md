@@ -2,31 +2,70 @@
 
 MyFlow is an artifact-led development workflow for coding agents. It carries work through five stages, **Scope → Plan → Implement → Verify → Close**, and writes a durable artifact at each one, so a fresh session can pick up the work without conversation history.
 
-This is the team's MyFlow skill set in Cloudless. It is for everyone on the team who works on code with a coding agent, such as Claude Code, Codex, Cursor or Pi. Cloudless keeps everyone's copy at the same revision.
+This is the team's MyFlow skill set in Cloudless. It is for everyone on the team who works on code with a coding agent, such as Claude Code, Codex or Pi. Cloudless keeps everyone's copy at the same revision.
 
 For the whole workflow on one page, see [don-smith.github.io/myflow](https://don-smith.github.io/myflow/).
 
-## Use it with your coding agent
+## Set up your machine
+
+You need Node.js 24 or later and Git, on macOS or Linux.
 
 1. In Cloudless, open **Skill Sets** and join MyFlow into a folder on your computer.
-2. Ask your coding agent to install the MyFlow skill set in its harness. It follows the Skill Sets guide: it links each folder under `skills/` into its own skill folder, and never copies one.
-3. Your agent reads the skills from that folder. New revisions arrive there when Cloudless applies them.
+2. Run setup once, with the folder you joined into:
 
-Link every skill, not a selection. Many skills run scripts in the `myflow` skill through `../myflow/…`, so `myflow` must be linked next to them, under its own name.
+   ```bash
+   node <skill set folder>/skills/myflow/scripts/cli.mjs setup
+   ```
 
-If you already have MyFlow installed as a plugin, don't link this skill set into the same agent too. You would get every skill twice.
+3. Run the readiness check, and apply each fix it reports:
+
+   ```bash
+   myflow doctor
+   ```
+
+4. Run `myflow doctor` again until no check is `fail`.
+
+Setup does three things, and prints each action as JSON:
+
+- It links every folder under `skills/` into `~/.claude/skills` for Claude Code and into `~/.agents/skills` for Codex and Pi. Each link is a whole skill folder, never a copy.
+- It writes the `myflow` command to `~/.local/bin/myflow`. The command runs this skill set's `skills/myflow/scripts/cli.mjs`.
+- It records this skill set's folder in `~/.myflow/config/myflow.json`, and keeps every other setting in that file.
+
+Setup never replaces a file or link that it did not make. If a skill name or `myflow` is already taken, setup reports a conflict, leaves the entry as it is and exits with status 1. To see what setup would do without writing anything, add `--dry-run`. To link into one agent folder only, add `--agent claude` or `--agent agents`. To write `myflow` to another folder, add `--bin <folder>`.
+
+Your agent reads the skills through the links, so a new revision reaches every agent as soon as Cloudless applies it. You do not run setup again for a new revision.
+
+If an agent also has MyFlow installed as a plugin or a package, it loads every skill twice. `doctor` reports this under `installs.claude`, `installs.pi` and `installs.codex`. Remove the plugin or the package, then run `myflow doctor` again.
+
+### Read the doctor report
+
+`myflow doctor` prints one JSON report and exits with status 1 when any check is `fail`. Each check has an `id`, a `status` (`ok`, `warn`, `fail` or `unknown`), a `detail` and a `fix`.
+
+| Check | What it looks at |
+|---|---|
+| `runtime.node`, `runtime.git` | Node.js 24 or later, and Git on the PATH |
+| `command.wrapper`, `command.path` | `myflow` runs this skill set, and its folder is on the PATH |
+| `links.claude`, `links.agents` | Every skill is linked into each agent folder in use, with no conflicts and no stale links |
+| `installs.claude`, `installs.pi`, `installs.codex` | No plugin or package install of MyFlow in the same agent |
+| `config.file` | `~/.myflow/config/myflow.json` exists and records this skill set |
+| `store.writable` | The artifact store resolves and is writable |
+| `access.claude`, `access.codex`, `access.other` | Each agent may reach the MyFlow home |
+| `version` | The installed release, and any edits made since it |
+| `repository.map` | The repository has a map, when you run doctor in a repository or with `--cwd <repository>` |
+
+If `command.path` fails, setup has written `myflow` to a folder that is not on your PATH. The fix gives the line to add to your shell profile.
 
 ### Let your agent reach the artifact store
 
-MyFlow keeps workstream artifacts outside the repository by default, under `~/.myflow`.
+MyFlow keeps workstream artifacts outside the repository by default, under `~/.myflow`. Each agent needs permission to write there. `doctor` checks this for Claude Code and Codex, and gives the exact setting to add.
 
-- **Claude Code** reads and writes there only when you allow it. Add this to `~/.claude/settings.json` once:
+- **Claude Code** (`access.claude`) writes there without asking only when you allow it. Add this to `~/.claude/settings.json` once:
 
   ```json
   { "permissions": { "additionalDirectories": ["~/.myflow"] } }
   ```
 
-- **Codex**'s `workspace-write` sandbox blocks writes outside the workspace and blocks the network. MyFlow notices, stores artifacts in the checkout and says so. To let it use the store, allow your MyFlow home and the network in `~/.codex/config.toml`:
+- **Codex** (`access.codex`): its `workspace-write` sandbox blocks writes outside the workspace and blocks the network. MyFlow notices, stores artifacts in the checkout and says so. To let it use the store, allow your MyFlow home and the network in `~/.codex/config.toml`:
 
   ```toml
   sandbox_mode = "workspace-write"
@@ -36,10 +75,12 @@ MyFlow keeps workstream artifacts outside the repository by default, under `~/.m
   network_access = true
   ```
 
+- **Pi and other agents** (`access.other`) keep no setting that `doctor` can read, so the check is always `unknown`. If an agent asks before it writes outside the repository, allow `~/.myflow` in that agent's own settings.
+
 ## First use in a repository
 
 1. Start your agent in the repository.
-2. Run the `onboard` skill. It finds or creates the repository map, then asks where your workstream artifacts go.
+2. Run the `onboard` skill. It runs `myflow doctor`, finds or creates the repository map, then asks where your workstream artifacts go. It can also add a short MyFlow section to the repository's `AGENTS.md`, so the next person knows to join this skill set.
 3. Start work with the `scope` skill and a rough idea.
 4. Follow each artifact's next action.
 
@@ -62,7 +103,7 @@ Skills a stage selects only when the work needs them:
 - `diagnosing-bugs`, `codebase-design`, `grill-me`, `technical-writing` and `commit`: support for any stage.
 - `handoff`: a short pause-and-resume note when a session must stop mid-stage.
 - `story`: tells a repository's story from its artifacts, as offline HTML.
-- `myflow`: the workflow itself and the scripts the other skills call.
+- `myflow`: the workflow itself and the `myflow` command that the other skills run.
 
 `implement` and `close` change the repository and end the workstream, so you start them, not the model. Claude Code, Cursor and Pi respect `disable-model-invocation: true` in their frontmatter, and Codex respects `agents/openai.yaml`. Kilo Code and OpenCode have no such control.
 
@@ -78,13 +119,23 @@ Where artifacts go is your own configuration, in `~/.myflow/config/myflow.json`.
 
 **Keep the remote private.** Artifacts quote code and record decisions.
 
-To manage the store by hand, run the CLI from inside the code repository: `node <skill set folder>/skills/myflow/scripts/cli.mjs artifacts <status|sync|import|pull>`. Each command prints one JSON object.
+To manage the store by hand, run `myflow artifacts <status|sync|import|pull>` from inside the code repository. Each command prints one JSON object.
 
 The rules for paths, the artifact format and stage boundaries are in [the artifact and stage-boundary contract](skills/myflow/references/artifact-and-stage-boundary-contract.md).
 
 ## Change the skill set
 
-Edit the files in your folder, then publish a revision from the Skill Sets page with a one-line summary. Until you publish, your copy shows as edited, and new revisions from others wait for you to decide.
+The MyFlow repository is the source of this skill set. A maintainer releases the repository into the skill set with `myflow release`, and publishes each release as a revision. The release writes `skills/myflow/release.json`, which records the version, the commit and a digest of every released file.
+
+You can still edit the files in your folder and publish a revision from the Skill Sets page, with a one-line summary. Until you publish, your copy shows as edited, and new revisions from others wait for you to decide.
+
+Edits made here reach the repository through a maintainer:
+
+1. After your revision is published, `myflow doctor` reports the edited files under `version` on every machine.
+2. A maintainer runs `myflow intake` in a MyFlow clone. Intake brings the edits into the clone for review, and never commits them.
+3. The maintainer reviews, commits and releases again.
+
+A release never overwrites edits that intake has not brought in. If the skill set holds such edits, `myflow release` refuses and lists them. To list them yourself, run `myflow skillset status`.
 
 Keep each skill's scripts, references and assets inside its own folder. A skill can refer to another skill as `../<skill>/…`, but never to a folder that isn't a skill.
 

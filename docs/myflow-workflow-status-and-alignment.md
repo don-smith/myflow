@@ -35,13 +35,21 @@ After the final green phase, Implement reads the installed `verify` skill and ex
 
 ### Artifact and worktree decisions
 
-- `onboard` uses `skills/myflow/scripts/resolve-repository-map.mjs`: an existing repository-local `.myflow/repository-map.md` wins; otherwise it creates or refreshes a personal global map keyed by normalized `origin` or a common-Git-directory hash. Maps and onboarding records are repository-level. Workstream artifacts live in the configured artifact store, and the resolver reports its `workstreamRoot`, `storeMode`, and `storeFallback`.
+- `onboard` runs `myflow doctor` first, then uses `myflow map` (`skills/myflow/scripts/resolve-repository-map.mjs`): an existing repository-local `.myflow/repository-map.md` wins; otherwise it creates or refreshes a personal global map keyed by normalized `origin` or a common-Git-directory hash. Maps and onboarding records are repository-level. Workstream artifacts live in the configured artifact store, and the resolver reports its `workstreamRoot`, `storeMode`, and `storeFallback`.
 - A **workstream** is one bounded piece of work from Scope through Close. Its filesystem-safe **workstream ID** is established before the first durable workstream artifact is written. A branch name may derive from it, but is optional.
 - Workstream artifacts live together under the resolver's `workstreamRoot`, one directory per workstream ID. The developer chooses whether that root is the MyFlow home or the checkout; the contract records both modes. This keeps each workstream's progress visible and prevents old artifacts from being mistaken for the current task.
 - Scope offers an isolated branch/worktree after it can name the workstream and before the durable alignment artifact is finalized. In trunk-based repositories, it records the same workstream ID and continues in the current checkout.
 - A fresh session normally resumes from the workstream manifest and current stage artifact in that directory. Mid-stage interruptions use a handoff in the same workstream directory.
 
 - The `story` skill narrates repository artifacts through validated page sources, three shipped lenses, and dated chapters. The artifact-store allowlist admits only `repositories/<identity>/story/**` and `repositories/index.html` for stories; the pages quote artifacts into the same private remote. Per-repository lenses live inside the synced story folder.
+
+### Entry point and release channel decisions
+
+- Skills reach the shared scripts only through the `myflow` command on the PATH (`skills/myflow/scripts/cli.mjs`). Lint rule 6 rejects `node ../` in skill Markdown. Every script works through a linked skill folder and from any working folder.
+- `myflow setup` links each skill folder into the agent skill folders, writes the `myflow` command and records the skill set folder. `myflow doctor` is the single readiness check. `skills/myflow/scripts/lib/agent-folders.mjs` is the only code that names an agent folder.
+- The repository is the source, and the Cloudless skill set is a release channel. `myflow release` writes `skills/myflow/release.json` (version, commit, file digests). `myflow intake` brings skill set edits back into a clone, and a release refuses while edits are pending. Tests stay in the repository.
+- `onboard` can add a short pointer section to a repository's `AGENTS.md`. It names the Cloudless Workspace and the MyFlow skill set, and names no agent and no artifact repository.
+- MyFlow needs Node.js 24 or later.
 
 ### Planning-depth decisions
 
@@ -55,7 +63,7 @@ After the final green phase, Implement reads the installed `verify` skill and ex
 ### Cross-cutting primitives
 
 - `handoff` is the canonical exceptional-handoff skill, in write and resume modes.
-- `stage-boundary.mjs` records stage facts with `enter`, `accept`, `exit`, and optional `correct --action note`; no skill assembles journal events or keys. It records history, not permitted stage moves.
+- `myflow stage` (`stage-boundary.mjs`) records stage facts with `enter`, `accept`, `exit`, and optional `correct --action note`; no skill assembles journal events or keys. It records history, not permitted stage moves.
 - `technical-writing` is the cross-cutting documentation skill, used by Close.
 - `diagnosing-bugs` is the canonical evidence-first debugging skill; `systematic-debugging` is retired.
 - `tdd` is the canonical TDD skill. It primarily shapes Plan/design test seams and the verification map; implementation re-invokes it only for uncovered behavior or a revealed design gap.
@@ -82,7 +90,7 @@ After the final green phase, Implement reads the installed `verify` skill and ex
 | Close | Require valid linked review evidence with matching plan and exact scope provenance; right-sized closeout, final closeout commit, delivery status, follow-up disposition | **Aligned with review-evidence gate and scope-provenance check.** |
 | Architecture specialists and recovery/learning | Resolver-aware sources, reusable artifacts, design handoff, proportionate recovery | **Aligned initial sweep.** |
 | Artifact store and stage boundary | User-configured artifact location and optional private remote; one boundary command per stage edge; host and session recorded only where the environment names them | **Aligned.** Confirmed host rows are added as each agent is smoke-tested. |
-| Packaging | One skill tree, one documented install step per agent, no per-agent skill copies | **Aligned.** Per-agent install smoke tests are the outstanding evidence. |
+| Packaging | One skill tree, one documented install step per agent, no per-agent skill copies; a Cloudless skill set released from the repository, with `setup` and `doctor` | **Aligned in the repository.** The first release into the skill set and the checks on real agents (Linux and Mac) are outstanding. |
 | Documentation | README/public overview agrees with active workflow | **Aligned with desk scenarios.** |
 
 ## Ordered work
@@ -93,7 +101,8 @@ After the final green phase, Implement reads the installed `verify` skill and ex
 4. **Public documentation and scenario testing** — README/contract/status coherence plus trivial, medium, and structural desk scenarios. **Complete.**
 5. **Real end-to-end pilot** — the first bounded product workstream completed and produced the initial observation and report contract. **Complete.**
 6. **Portable core** — slim the package to agent-neutral skills, move workstream artifacts into a user-configured store with an optional private remote, record every stage edge through one boundary command, and ship one documented install step per agent. **Complete, pending per-agent install smoke tests.**
-7. **Next action: install smoke tests and comparative pilots** — install the package in each agent the developer runs, confirm the user-only skills and the session variables, then use workstream observations to test whether the recorded improvement hypotheses recur.
+7. **Cloudless skill set release channel** — the `myflow` command, `setup`, `doctor`, `release`, `intake` and `skillset status`, the onboarding pointer, and the documentation for them. **Implemented; the first release and the checks on real agents are next.**
+8. **Next action: install smoke tests and comparative pilots** — install the package in each agent the developer runs, confirm the user-only skills and the session variables, then use workstream observations to test whether the recorded improvement hypotheses recur.
 
 ## Operating rule
 
