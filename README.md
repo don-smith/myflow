@@ -16,7 +16,7 @@ There are two ways to install MyFlow. A team that uses Cloudless joins the MyFlo
 
 The skill set is a release of this repository, kept in a Cloudless Workspace. Cloudless keeps everyone's copy at the same revision, and a new revision reaches every agent with no reinstall.
 
-1. In Cloudless, open **Skill Sets** and join MyFlow into a folder on your computer.
+1. In Cloudless, open **Skill Sets** and join MyFlow into an empty folder on your computer, such as `~/cloudless/skillsets/myflow`.
 2. Run setup once:
 
    ```bash
@@ -25,7 +25,7 @@ The skill set is a release of this repository, kept in a Cloudless Workspace. Cl
 
 3. Run `myflow doctor`, and apply each fix it reports until no check is `fail`.
 
-Setup links every skill folder into `~/.claude/skills` and `~/.agents/skills`, writes the `myflow` command to `~/.local/bin/myflow`, and records the skill set folder in `~/.myflow/config/myflow.json`. It never replaces a file or link that it did not make. The skill set's own [README](skillset/README.md) covers each step, the `doctor` checks and the agent access settings.
+Setup links every skill folder into `~/.claude/skills` and `~/.agents/skills`, writes the `myflow` command to `~/.local/bin/myflow`, and records the skill set folder in `~/.myflow/config/myflow.json`. It never replaces a file or link that it did not make. If you move the skill set folder later, run setup again from the new folder. The skill set's own [README](skillset/README.md) covers each step, the `doctor` checks and the agent access settings.
 
 For a plugin or package install, pick the section for your agent. Every command below is taken from that host's own documentation. Installing into Claude Code, Codex, Cursor, and Pi has been confirmed by a real install; Kilo Code and OpenCode have not. The Claude Code manifests are additionally machine-checked (`claude plugin validate .`).
 
@@ -252,6 +252,15 @@ This section is for maintainers. The repository is the source of the Cloudless s
 
 Run them in a clean clone, or pass `--cwd <clone>`. They act on the clone that holds the working folder, not on the copy of `cli.mjs` that runs them, so the `myflow` command on your PATH works from any clone.
 
+The skill set folder has no link to the repository. A team member's machine needs only the folder that Cloudless keeps in step. A maintainer's machine also has a clone. The commands run in the clone, and you name the folder with `--to` or `--from`. The skill set records its last release in `skills/myflow/release.json`, and Cloudless syncs that file with the rest. So any machine that has a clone and a joined skill set folder can release, whichever machine released or published before.
+
+To release a new version:
+
+1. Bring the clone up to date, for example with `git pull`. A release copies the clone as it is, so a clone that is behind rolls the skill set back.
+2. Run `myflow skillset status`. If it lists edits, bring them in first. See [Bring team edits into the clone](#bring-team-edits-into-the-clone).
+3. Run `myflow release --to <skill set folder>`.
+4. On the Skill Sets page, review the change and publish a revision.
+
 ### Release the clone into the skill set
 
 ```bash
@@ -300,11 +309,11 @@ Intake needs a clean working tree, and it never commits. Its base is the commit 
 - If only the skill set changed it, intake takes the skill set's version, including additions and deletions.
 - If both changed it, intake runs `git merge-file`. Overlapping changes leave conflict markers labelled `clone`, `base` and `skill set`.
 
-Intake writes a file the clone does not track only when nothing is at that path and its folder is inside the clone. Otherwise, such as when an ignored link is in the way, it lists the file under `conflicted` and does not write it.
+Intake writes a file the clone does not track only when nothing is at that path and its folder is inside the clone. Otherwise, such as when an ignored link is in the way, it lists the file under `conflicted` and does not write it. To keep that file, move what is in the way and run intake again. If you release without doing so, the release removes the file from the skill set.
 
 The JSON result lists `taken`, `merged`, `conflicted`, `ignored` and a `skipped` count. `ignored` names skill set files that a release never carries, such as tests. They are not edits, and release leaves them in place. Review the result with `git diff`, resolve any conflicts and run `npm test`. To decline a taken or merged file, restore it with `git restore <path>`. To decline a file intake added, delete it. Commit what you keep, then release again.
 
-Intake records the skill set files it read in the clone's Git folder, at `$(git rev-parse --git-path myflow-intake.json)`. That record is what lets release accept a skill set whose edits you merged, reworked or declined. Release removes the record after use. Any change to the skill set after intake makes the record stale, and release refuses again.
+Intake records the skill set files it read in the clone's Git folder, at `$(git rev-parse --git-path myflow-intake.json)`. That record is what lets release accept a skill set whose edits you merged, reworked or declined. Release removes the record after use. Any change to the skill set after intake makes the record stale, and release refuses again. The record stays in the clone where intake ran, so run intake and the release after it in the same clone.
 
 ### Release a skill set for the first time
 

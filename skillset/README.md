@@ -10,7 +10,7 @@ For the whole workflow on one page, see [don-smith.github.io/myflow](https://don
 
 You need Node.js 24 or later and Git, on macOS or Linux.
 
-1. In Cloudless, open **Skill Sets** and join MyFlow into a folder on your computer.
+1. In Cloudless, open **Skill Sets** and join MyFlow into an empty folder on your computer, such as `~/cloudless/skillsets/myflow`.
 2. Run setup once, with the folder you joined into:
 
    ```bash
@@ -38,6 +38,21 @@ Your agent reads the skills through the links, so a new revision reaches every a
 If an agent also has MyFlow installed as a plugin or a package, it loads every skill twice. `doctor` reports this under `installs.claude`, `installs.pi` and `installs.codex`. Remove the plugin or the package, then run `myflow doctor` again.
 
 Setup repoints a link into another MyFlow folder's `skills/<name>`, such as one it made earlier into an old plugin version, to this skill set. It also repoints a link that ends in `skills/<name>` but no longer resolves. Setup cannot tell whether it made such a link, so it reports each repoint, and `--dry-run` lists them first. Any other entry with a skill's name stays a conflict.
+
+### Move the skill set folder
+
+Cloudless joins a skill set only into an empty folder. To move MyFlow to another folder:
+
+1. In Cloudless, leave the skill set at the old folder and join it into the new, empty folder.
+2. Run setup again from the new folder:
+
+   ```bash
+   node <new skill set folder>/skills/myflow/scripts/cli.mjs setup
+   ```
+
+3. Run `myflow doctor`.
+
+Until you run setup again, `myflow` fails, because it runs the old folder's `cli.mjs`, and your agents find no MyFlow skills, because their links lead to the old folder. Setup repoints each of those links to the new folder, rewrites `myflow` and records the new folder. Add `--dry-run` to see each repoint first.
 
 ### Read the doctor report
 

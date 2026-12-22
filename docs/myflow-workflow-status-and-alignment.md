@@ -90,7 +90,7 @@ After the final green phase, Implement reads the installed `verify` skill and ex
 | Close | Require valid linked review evidence with matching plan and exact scope provenance; right-sized closeout, final closeout commit, delivery status, follow-up disposition | **Aligned with review-evidence gate and scope-provenance check.** |
 | Architecture specialists and recovery/learning | Resolver-aware sources, reusable artifacts, design handoff, proportionate recovery | **Aligned initial sweep.** |
 | Artifact store and stage boundary | User-configured artifact location and optional private remote; one boundary command per stage edge; host and session recorded only where the environment names them | **Aligned.** Confirmed host rows are added as each agent is smoke-tested. |
-| Packaging | One skill tree, one documented install step per agent, no per-agent skill copies; a Cloudless skill set released from the repository, with `setup` and `doctor` | **Aligned in the repository.** The first release into the skill set and the checks on real agents (Linux and Mac) are outstanding. |
+| Packaging | One skill tree, one documented install step per agent, no per-agent skill copies; a Cloudless skill set released from the repository, with `setup` and `doctor` | **Aligned.** Revision 4 (release `d1fba73`) is published. Setup and doctor ran on Linux and macOS, and Claude Code, Codex and Pi list all 21 skills on both. A full workstream through the skill set and the team-edit round trip are still to be tried. |
 | Documentation | README/public overview agrees with active workflow | **Aligned with desk scenarios.** |
 
 ## Ordered work
@@ -101,7 +101,7 @@ After the final green phase, Implement reads the installed `verify` skill and ex
 4. **Public documentation and scenario testing** — README/contract/status coherence plus trivial, medium, and structural desk scenarios. **Complete.**
 5. **Real end-to-end pilot** — the first bounded product workstream completed and produced the initial observation and report contract. **Complete.**
 6. **Portable core** — slim the package to agent-neutral skills, move workstream artifacts into a user-configured store with an optional private remote, record every stage edge through one boundary command, and ship one documented install step per agent. **Complete, pending per-agent install smoke tests.**
-7. **Cloudless skill set release channel** — the `myflow` command, `setup`, `doctor`, `release`, `intake` and `skillset status`, the onboarding pointer, and the documentation for them. **Implemented; the first release and the checks on real agents are next.**
+7. **Cloudless skill set release channel** — the `myflow` command, `setup`, `doctor`, `release`, `intake` and `skillset status`, the onboarding pointer, and the documentation for them. **Complete** (cloudless-skill-set workstream; 11 phase commits; 338 tests). Follow-ups: intake's link check inside the clone, `doctor` remembering `--agent` choices, two unclear intake messages and small tidy-ups.
 8. **Next action: install smoke tests and comparative pilots** — install the package in each agent the developer runs, confirm the user-only skills and the session variables, then use workstream observations to test whether the recorded improvement hypotheses recur.
 
 ## Operating rule
