@@ -17,7 +17,7 @@ You are tasked with creating git commits for repository changes.
 Run this block from this skill's directory and keep its full output. Every path is relative to this installed `skills/commit/SKILL.md`.
 
 ```bash
-node ../_shared/git-context.mjs
+node scripts/git-context.mjs
 echo "---status---"
 git status --short 2>/dev/null || true
 echo "---diffstat---"

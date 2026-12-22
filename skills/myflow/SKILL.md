@@ -134,7 +134,7 @@ Optional onboarding specialists remain separate:
 
 ## Artifact and session rules
 
-[The artifact and stage-boundary contract](../../docs/artifact-and-stage-boundary-contract.md) defines canonical paths, resolver lookup, the common artifact interface, planning depths, and corrective loops. The resolver-selected repository map overrides its defaults.
+[The artifact and stage-boundary contract](references/artifact-and-stage-boundary-contract.md) defines canonical paths, resolver lookup, the common artifact interface, planning depths, and corrective loops. The resolver-selected repository map overrides its defaults.
 
 Stage artifacts are the primary handoff mechanism. Each should make the current state and next action discoverable without conversation history. At minimum, record:
 

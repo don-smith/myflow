@@ -2,7 +2,7 @@
 
 **Status:** Active coordination record for the MyFlow workflow refactor.
 
-This is the single working record for decisions, remaining work, and skill alignment. It replaces the former stage map and inventory assessment. The normative artifact interface is in [artifact and stage-boundary contract](artifact-and-stage-boundary-contract.md); this document does not duplicate it.
+This is the single working record for decisions, remaining work, and skill alignment. It replaces the former stage map and inventory assessment. The normative artifact interface is in [artifact and stage-boundary contract](../skills/myflow/references/artifact-and-stage-boundary-contract.md); this document does not duplicate it.
 
 ## Document roles
 

@@ -25,9 +25,9 @@ Discover operates on a spectrum: from light ideation for fuzzy concepts through 
 Run this block from this skill's directory and keep its full output. Every path is relative to this installed `skills/discover/SKILL.md`.
 
 ```bash
-node ../_shared/now.mjs
+node scripts/now.mjs
 echo
-node ../_shared/git-context.mjs
+node scripts/git-context.mjs
 ```
 
 Copy values verbatim — do not reformat the timezone offset.

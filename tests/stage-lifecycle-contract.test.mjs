@@ -48,7 +48,7 @@ test("Verify and Design name the canonical owner and link the executable correct
 
 test("correction guidance preserves owning stages and makes the artifact authoritative", async () => {
   const [router, contract, workstream, checkpoint, close] = await Promise.all([
-    read("skills/myflow/SKILL.md"), read("docs/artifact-and-stage-boundary-contract.md"),
+    read("skills/myflow/SKILL.md"), read("skills/myflow/references/artifact-and-stage-boundary-contract.md"),
     read("skills/myflow/templates/workstream.md"), read("skills/myflow/templates/stage-context-checkpoint.md"),
     read("skills/close/SKILL.md"),
   ]);

@@ -94,7 +94,7 @@ test("failed Verify creates one bounded corrective phase after original phases c
   const [implement, myflow, boundary] = await Promise.all([
     read("skills/implement/SKILL.md"),
     read("skills/myflow/SKILL.md"),
-    read("docs/artifact-and-stage-boundary-contract.md"),
+    read("skills/myflow/references/artifact-and-stage-boundary-contract.md"),
   ]);
 
   for (const document of [implement, myflow, boundary]) assertCorrectivePhaseContract(document);

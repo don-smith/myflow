@@ -61,6 +61,21 @@ const AGENT_SYNTAX_PATTERNS = [
   { label: ".myflow/workstreams", pattern: /\.myflow\/workstreams/ },
 ];
 
+/**
+ * Rule 4 exceptions, each narrow: one file, one label. The artifact contract documents the
+ * `checkout` store layout, so it names `.myflow/workstreams` as a path MyFlow writes, not as
+ * an instruction bound to one agent.
+ */
+const AGENT_SYNTAX_EXCEPTIONS = new Map([
+  ["skills/myflow/references/artifact-and-stage-boundary-contract.md", new Set([".myflow/workstreams"])],
+]);
+
+/**
+ * A stage skill runs `../myflow/scripts/<script>` with its own skill folder as the working
+ * directory, so the path resolves against the skill folder wherever the Markdown file sits.
+ */
+const MYFLOW_SCRIPT_PATH = /^\.\.\/myflow\/scripts\//;
+
 const TABLE_ROW = /^\s*\|/;
 /** A table is agent-keyed only when its *first* row keys the rows by agent or host. */
 const AGENT_KEYED_HEADER = /^\s*\|\s*(agent|host)\b/i;
@@ -281,6 +296,8 @@ function resolveReference(token, { skillDirectory, fileDirectory, repositoryRoot
   let absolute;
   if (candidate.startsWith("skills/")) {
     absolute = resolve(repositoryRootPath, candidate);
+  } else if (MYFLOW_SCRIPT_PATH.test(candidate)) {
+    absolute = resolve(skillDirectory, candidate);
   } else if (candidate.startsWith("./") || candidate.startsWith("../")) {
     absolute = resolve(fileDirectory, candidate);
   } else if (BUNDLE_DIRECTORIES.has(candidate.split("/")[0])) {
@@ -394,7 +411,9 @@ export async function lintSkillTree(root, options = {}) {
     const spans = inlineCodeSpans(document);
 
     const instructional = withoutAgentKeyedTables(document);
+    const excused = AGENT_SYNTAX_EXCEPTIONS.get(filePath) ?? new Set();
     for (const { label, pattern } of AGENT_SYNTAX_PATTERNS) {
+      if (excused.has(label)) continue;
       if (pattern.test(instructional)) add(RULES.agentSyntax, filePath, `agent-specific syntax: ${label}`);
     }
 
@@ -722,6 +741,58 @@ test("rule 4 catches the unbraced Claude Code spellings", async (t) => {
   const keys = new Set((await lintSkillTree(scratch, options)).map((violation) => `${violation.rule}: ${violation.key}`));
   assert.ok(keys.has("rule4-agent-syntax: skills/clean-stage/SKILL.md: agent-specific syntax: $CLAUDE_"));
   assert.ok(keys.has("rule4-agent-syntax: skills/clean-stage/SKILL.md: agent-specific syntax: .claude/"));
+});
+
+test("rule 2 resolves ../myflow/scripts/ against the skill folder from a nested reference", async (t) => {
+  const scratch = await mkdtemp(join(tmpdir(), "myflow-skill-structure-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  await cp(cleanFixture, scratch, { recursive: true });
+
+  await mkdir(join(scratch, "skills", "myflow", "scripts"), { recursive: true });
+  await writeFile(join(scratch, "skills", "myflow", "scripts", "stage-boundary.mjs"), "export {};\n");
+  await mkdir(join(scratch, "skills", "clean-stage", "references"), { recursive: true });
+  await writeFile(
+    join(scratch, "skills", "clean-stage", "references", "boundary.md"),
+    [
+      "# Boundary",
+      "",
+      "Run `../myflow/scripts/stage-boundary.mjs` from the skill folder.",
+      "Run `../myflow/scripts/absent.mjs` from the skill folder.",
+      "Read `../templates/absent.md` next to this reference.",
+      "",
+    ].join("\n"),
+  );
+
+  const rule2 = (await lintSkillTree(scratch, { core: ["clean-stage", "clean-support"], parked: ["parked-example"] }))
+    .filter((violation) => violation.rule === RULES.references)
+    .map((violation) => violation.key)
+    .sort();
+  assert.deepEqual(rule2, [
+    "skills/clean-stage/references/boundary.md: missing reference: skills/clean-stage/templates/absent.md",
+    "skills/clean-stage/references/boundary.md: missing reference: skills/myflow/scripts/absent.mjs",
+  ]);
+});
+
+test("rule 4 permits .myflow/workstreams only in the artifact contract reference", async (t) => {
+  const scratch = await mkdtemp(join(tmpdir(), "myflow-skill-structure-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  await cp(cleanFixture, scratch, { recursive: true });
+
+  const references = join(scratch, "skills", "myflow", "references");
+  await mkdir(references, { recursive: true });
+  const text = "# Store\n\nEach workstream is `.myflow/workstreams/<id>/`. Run `/skill:clean-support`.\n";
+  await writeFile(join(references, "artifact-and-stage-boundary-contract.md"), text);
+  await writeFile(join(references, "other.md"), text);
+
+  const rule4 = (await lintSkillTree(scratch, { core: ["clean-stage", "clean-support"], parked: ["parked-example"] }))
+    .filter((violation) => violation.rule === RULES.agentSyntax)
+    .map((violation) => violation.key)
+    .sort();
+  assert.deepEqual(rule4, [
+    "skills/myflow/references/artifact-and-stage-boundary-contract.md: agent-specific syntax: /skill:",
+    "skills/myflow/references/other.md: agent-specific syntax: .myflow/workstreams",
+    "skills/myflow/references/other.md: agent-specific syntax: /skill:",
+  ]);
 });
 
 test("rules 2 to 4 read a Markdown file in a skills directory that has no SKILL.md", async (t) => {

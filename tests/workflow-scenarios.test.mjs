@@ -7,7 +7,7 @@ const read = (path) => readFile(path, "utf8");
 test("public workflow documentation agrees on resolver, stages, and telemetry", async () => {
   const [readme, contract, status, scenarios, myflow] = await Promise.all([
     read("README.md"),
-    read("docs/artifact-and-stage-boundary-contract.md"),
+    read("skills/myflow/references/artifact-and-stage-boundary-contract.md"),
     read("docs/myflow-workflow-status-and-alignment.md"),
     read("tests/fixtures/workflow-scenarios.md"),
     read("skills/myflow/SKILL.md"),

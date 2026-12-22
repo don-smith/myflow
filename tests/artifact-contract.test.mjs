@@ -5,7 +5,7 @@ import test from "node:test";
 const read = (path) => readFile(path, "utf8");
 
 test("artifact contract defines common stage handoffs and right-sized planning", async () => {
-  const contract = await read("docs/artifact-and-stage-boundary-contract.md");
+  const contract = await read("skills/myflow/references/artifact-and-stage-boundary-contract.md");
 
   for (const requirement of [
     "Common artifact interface",

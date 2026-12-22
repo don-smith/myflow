@@ -25,7 +25,6 @@
     ".claude-plugin/marketplace.json",
     ".agents/plugins/marketplace.json",
     "docs/index.html",
-    "docs/artifact-and-stage-boundary-contract.md",
     "docs/myflow-workflow-status-and-alignment.md",
     "skills",
     "!skills/**/*.test.*"

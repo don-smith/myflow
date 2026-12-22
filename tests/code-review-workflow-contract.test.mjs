@@ -263,7 +263,7 @@ test("finding contract rejects a schema that makes changed-code evidence mandato
 test("public workflow contract names the substantive review gate", async () => {
   const documents = await Promise.all([
     read("README.md"),
-    read("docs/artifact-and-stage-boundary-contract.md"),
+    read("skills/myflow/references/artifact-and-stage-boundary-contract.md"),
     read("docs/myflow-workflow-status-and-alignment.md"),
   ]);
 

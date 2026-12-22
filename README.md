@@ -157,7 +157,7 @@ Every stage edge (entered, accepted, how it went, completed) is recorded by one 
 
 The normative details live in:
 
-- [Artifact and stage-boundary contract](docs/artifact-and-stage-boundary-contract.md)
+- [Artifact and stage-boundary contract](skills/myflow/references/artifact-and-stage-boundary-contract.md)
 - [Workflow status and alignment](docs/myflow-workflow-status-and-alignment.md)
 
 ### Invoking a skill
