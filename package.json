@@ -27,7 +27,8 @@
     "docs/index.html",
     "docs/myflow-workflow-status-and-alignment.md",
     "skills",
-    "!skills/**/*.test.*"
+    "!skills/**/*.test.*",
+    "!skills/myflow/release.json"
   ],
   "repository": {
     "type": "git",

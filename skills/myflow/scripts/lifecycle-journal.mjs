@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
+import { realpathSync } from "node:fs";
 import { resolve, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { resolveWorkstreamRoot } from "./lib/artifact-store.mjs";
 import { resolveRepositoryContext } from "./lib/repository-context.mjs";
@@ -152,19 +154,23 @@ function executionReference(options) {
   return Object.keys(present).length > 0 ? present : undefined;
 }
 
-async function main() {
+/**
+ * Runs one command and returns its exit code. `invokedPath` is the path the
+ * process was started from; it selects the store mode.
+ */
+export async function main(arguments_ = process.argv.slice(2), { invokedPath = process.argv[1] } = {}) {
   let options;
   try {
-    options = parseArguments(process.argv.slice(2));
+    options = parseArguments(arguments_);
     if (options.command === "help") {
       process.stdout.write(`${usage}\n`);
-      return;
+      return 0;
     }
     const repositoryRoot = resolve(options.repositoryRoot ?? process.cwd());
     const workstreamDirectory = options.journalPath
       ? undefined
       : join(
-        resolveWorkstreamRoot(repositoryRoot, { invokedPath: process.argv[1] }).workstreamRoot,
+        resolveWorkstreamRoot(repositoryRoot, { invokedPath }).workstreamRoot,
         options.workstreamId,
       );
     const journalPath = resolve(options.journalPath ?? join(workstreamDirectory, "lifecycle", "events.jsonl"));
@@ -172,8 +178,7 @@ async function main() {
     if (options.command === "validate") {
       const result = await validateLifecycleJournal(journalPath);
       process.stdout.write(`${JSON.stringify(result)}\n`);
-      if (!result.valid) process.exitCode = 1;
-      return;
+      return result.valid ? 0 : 1;
     }
 
     const repositoryContext = resolveRepositoryContext(repositoryRoot);
@@ -210,10 +215,21 @@ async function main() {
       ...(executionRef ? { executionRef } : {}),
     });
     process.stdout.write(`${JSON.stringify(result)}\n`);
+    return 0;
   } catch (error) {
     process.stderr.write(`${error.message}\n`);
-    process.exitCode = error.message === usage ? 2 : 1;
+    return error.message === usage ? 2 : 1;
   }
 }
 
-main();
+// Agents start scripts through linked skill folders, so compare real paths.
+// `cli.mjs` imports this module and calls `main` itself.
+function invokedDirectly() {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+  } catch {
+    return false;
+  }
+}
+
+if (invokedDirectly()) process.exitCode = await main();

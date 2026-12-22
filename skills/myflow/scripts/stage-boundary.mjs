@@ -1064,18 +1064,24 @@ export function parseArguments(arguments_) {
   return options;
 }
 
-async function main() {
+/**
+ * Runs one command and returns its exit code. `invokedPath` is the path the
+ * process was started from; it selects the store mode.
+ */
+export async function main(arguments_ = process.argv.slice(2), { invokedPath = process.argv[1] } = {}) {
   try {
-    const options = parseArguments(process.argv.slice(2));
-    const receipt = await runStageBoundary({ ...options, invokedPath: process.argv[1] });
+    const options = parseArguments(arguments_);
+    const receipt = await runStageBoundary({ ...options, invokedPath });
     process.stdout.write(`${JSON.stringify(receipt)}\n`);
+    return 0;
   } catch (error) {
     process.stderr.write(`${error.message}\n`);
-    process.exitCode = error.code === "USAGE" ? 2 : 1;
+    return error.code === "USAGE" ? 2 : 1;
   }
 }
 
 // Agents start scripts through linked skill folders, so compare real paths.
+// `cli.mjs` imports this module and calls `main` itself.
 function invokedDirectly() {
   try {
     return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === scriptPath;
@@ -1084,4 +1090,4 @@ function invokedDirectly() {
   }
 }
 
-if (invokedDirectly()) main();
+if (invokedDirectly()) process.exitCode = await main();

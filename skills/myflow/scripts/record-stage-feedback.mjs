@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -11,6 +10,7 @@ import { LIFECYCLE_SCHEMA_VERSION, canonicalJson } from "./lib/lifecycle-contrac
 import { resolveWorkstreamRoot } from "./lib/artifact-store.mjs";
 import { resolveRepositoryContext } from "./lib/repository-context.mjs";
 import { appendPrivateRecord } from "./lib/private-store.mjs";
+import { resolveVersion } from "./lib/version.mjs";
 
 export const STAGE_FEEDBACK_SCHEMA_VERSION = "myflow-stage-feedback/v1";
 export const STAGE_FEEDBACK_RATINGS = Object.freeze(["smooth", "some-friction", "rough"]);
@@ -43,24 +43,17 @@ function hash(value) {
   return createHash("sha256").update(typeof value === "string" ? value : canonicalJson(value)).digest("hex");
 }
 
+// `packageRoot` is the folder that holds `skills/`: a clone, an npm package or a
+// skill set folder. The version comes from `lib/version.mjs`, which needs no
+// `package.json` in a released skill set.
 async function packageContext(packageRoot, canonicalStage) {
   const skillName = SKILL_BY_STAGE[canonicalStage];
   if (!skillName) throw new Error("canonicalStage must be Scope, Plan, Implement, Verify, or Close");
-  const packageJson = JSON.parse(await readFile(join(packageRoot, "package.json"), "utf8"));
   const skill = await readFile(join(packageRoot, "skills", skillName, "SKILL.md"));
-  let gitCommit = "unavailable";
-  try {
-    gitCommit = execFileSync("git", ["rev-parse", "HEAD"], {
-      cwd: packageRoot,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-  } catch {
-    // Installed packages need not retain Git metadata.
-  }
+  const { version, commit } = resolveVersion({ skillsRoot: join(packageRoot, "skills") });
   return {
-    myflowVersion: String(packageJson.version ?? "unknown"),
-    myflowGitCommit: gitCommit,
+    myflowVersion: version,
+    myflowGitCommit: commit ?? "unavailable",
     governingSkill: { name: skillName, digest: hash(skill) },
     lifecycleSchemaVersion: LIFECYCLE_SCHEMA_VERSION,
   };

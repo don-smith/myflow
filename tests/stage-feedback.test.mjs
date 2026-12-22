@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -206,4 +207,29 @@ test("validates the four-choice contract and keeps private text out of journal f
   }));
   assert.equal(JSON.stringify(receipt.journalFields).includes("rough"), false);
   assert.equal(JSON.stringify(receipt.journalFields).includes("private sentence"), false);
+});
+
+test("records the released version from release.json when no package.json exists", async () => {
+  const root = await stateRoot();
+  // A skill set folder: skills and a release manifest, and no package.json.
+  const skillSet = await mkdtemp(join(tmpdir(), "myflow-stage-feedback-skill-set-"));
+  await mkdir(join(skillSet, "skills", "scope"), { recursive: true });
+  await mkdir(join(skillSet, "skills", "myflow"), { recursive: true });
+  const skill = "---\nname: scope\n---\n";
+  await writeFile(join(skillSet, "skills", "scope", "SKILL.md"), skill);
+  const commit = "fedcba9876543210fedcba9876543210fedcba98";
+  await writeFile(join(skillSet, "skills", "myflow", "release.json"), JSON.stringify({
+    schemaVersion: "myflow-release/v1",
+    version: "4.1.0",
+    commit,
+    releasedAt: "2026-12-22T06:00:00.000Z",
+    files: { "skills/scope/SKILL.md": createHash("sha256").update(skill).digest("hex") },
+  }));
+
+  const receipt = await recordStageFeedback(options(root, "released", { packageRoot: skillSet }));
+  const [saved] = await records(receipt.path);
+  assert.equal(saved.context.myflowVersion, "4.1.0");
+  assert.equal(saved.context.myflowGitCommit, commit);
+  assert.equal(saved.context.governingSkill.name, "scope");
+  assert.match(saved.context.governingSkill.digest, /^[a-f0-9]{64}$/);
 });

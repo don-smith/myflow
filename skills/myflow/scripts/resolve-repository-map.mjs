@@ -12,8 +12,9 @@
  *   node resolve-repository-map.mjs discover [--cwd <directory>] [--map <path>]
  *   node resolve-repository-map.mjs target [--cwd <directory>] [--map <path>]
  */
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { resolveWorkstreamRoot } from "./lib/artifact-store.mjs";
 import {
@@ -97,14 +98,17 @@ function target(options, context) {
   return { mode: "target", found: existsSync(result.mapPath), ...result };
 }
 
-function main() {
+/**
+ * Runs one command and returns its exit code. `invokedPath` is the path the
+ * process was started from; it selects the store mode.
+ */
+export function main(arguments_ = process.argv.slice(2), { invokedPath = process.argv[1] } = {}) {
   let options;
   try {
-    options = parseArguments(process.argv.slice(2));
+    options = parseArguments(arguments_);
   } catch (exception) {
     process.stderr.write(`${exception.message}\n`);
-    process.exitCode = 2;
-    return;
+    return 2;
   }
 
   let result;
@@ -121,7 +125,7 @@ function main() {
 
   if (result.mode === "discover" && !result.error) {
     try {
-      const store = resolveWorkstreamRoot(options.cwd, { invokedPath: process.argv[1] });
+      const store = resolveWorkstreamRoot(options.cwd, { invokedPath });
       Object.assign(result, {
         workstreamRoot: store.workstreamRoot,
         storeMode: store.storeMode,
@@ -133,7 +137,17 @@ function main() {
   }
 
   process.stdout.write(`${JSON.stringify(result)}\n`);
-  if (result.error) process.exitCode = 1;
+  return result.error ? 1 : 0;
 }
 
-main();
+// Agents start scripts through linked skill folders, so compare real paths.
+// `cli.mjs` imports this module and calls `main` itself.
+function invokedDirectly() {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+  } catch {
+    return false;
+  }
+}
+
+if (invokedDirectly()) process.exitCode = main();

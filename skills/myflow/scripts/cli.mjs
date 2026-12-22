@@ -1,22 +1,38 @@
 #!/usr/bin/env node
 
 /**
- * MyFlow command line.
+ * MyFlow command line: the one entry point for MyFlow's shared scripts.
  *
  * Usage:
- *   myflow artifacts init [--location home|checkout] [--remote <url> | --no-remote]
- *   myflow artifacts sync (--workstream <id> | --all | --path <store-path>...)
- *   myflow artifacts import [--workstream <id>]
- *   myflow artifacts pull
- *   myflow artifacts status
+ *   myflow map <discover|target> [--cwd <directory>] [--map <path>]
+ *   myflow stage <enter|accept|exit|return|correct|slice|approve-audit-gap> ...
+ *   myflow journal <validate|<event command>> ...
+ *   myflow artifacts <init|sync|import|pull|status> ...
+ *   myflow version
  *
- * Every command accepts --cwd <directory> and writes one JSON object to stdout.
+ * `map`, `stage` and `journal` run `resolve-repository-map.mjs`,
+ * `stage-boundary.mjs` and `lifecycle-journal.mjs`, with the same output and
+ * exit codes. Every command writes one JSON object to stdout, except usage.
+ *
+ * The Node.js check runs before any other MyFlow module loads, so an old
+ * Node.js gets a clear message rather than a syntax error. Store mode follows
+ * the path this file was started from (`process.argv[1]`), as each script's does.
  */
+import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-import { importWorkstreams, init, pull, status, sync } from "./lib/artifact-store.mjs";
+import { nodeVersionProblem } from "./lib/runtime.mjs";
 
-const usage = `usage: myflow artifacts <command> [--cwd <directory>]
+export const usage = `usage: myflow <command> [arguments]
+  map <discover|target> [--cwd <directory>] [--map <path>]
+  stage <enter|accept|exit|return|correct|slice|approve-audit-gap> ...
+  journal <validate|<event command>> ...
+  artifacts <init|sync|import|pull|status> [--cwd <directory>] ...
+  version
+Run a command group with no arguments to see its own usage.`;
+
+const artifactsUsage = `usage: myflow artifacts <command> [--cwd <directory>]
   init [--location home|checkout] [--remote <url> | --no-remote]
   sync (--workstream <id> | --all | --path <store-path>...)
   import [--workstream <id>]
@@ -43,14 +59,14 @@ const ALLOWED = {
 };
 
 function usageError() {
-  const error = new Error(usage);
+  const error = new Error(artifactsUsage);
   error.code = "USAGE";
   return error;
 }
 
-function parseArguments(arguments_) {
-  const [group, command, ...rest] = arguments_;
-  if (group !== "artifacts" || !ALLOWED[command]) throw usageError();
+function parseArtifactsArguments(arguments_) {
+  const [command, ...rest] = arguments_;
+  if (!Object.hasOwn(ALLOWED, command)) throw usageError();
   const options = { command, paths: [] };
   for (let index = 0; index < rest.length; index += 1) {
     const flag = rest[index];
@@ -78,17 +94,17 @@ function parseArguments(arguments_) {
   return options;
 }
 
-async function main() {
+async function artifacts(arguments_, { invokedPath, stdout, stderr }) {
   let options;
   try {
-    options = parseArguments(process.argv.slice(2));
+    options = parseArtifactsArguments(arguments_);
   } catch (error) {
-    process.stderr.write(`${error.message}\n`);
-    process.exitCode = 2;
-    return;
+    stderr.write(`${error.message}\n`);
+    return 2;
   }
 
-  const common = { cwd: options.cwd, env: process.env, invokedPath: process.argv[1] };
+  const { importWorkstreams, init, pull, status, sync } = await import("./lib/artifact-store.mjs");
+  const common = { cwd: options.cwd, env: process.env, invokedPath };
   try {
     let result;
     switch (options.command) {
@@ -111,15 +127,76 @@ async function main() {
       default:
         result = await status(common);
     }
-    process.stdout.write(`${JSON.stringify(result)}\n`);
+    stdout.write(`${JSON.stringify(result)}\n`);
     for (const warning of [...(result.warnings ?? []), ...(result.results ?? []).flatMap(({ warnings = [] }) => warnings)]) {
-      process.stderr.write(`warning: ${warning}\n`);
+      stderr.write(`warning: ${warning}\n`);
     }
-    if (!result.ok) process.exitCode = 1;
+    return result.ok ? 0 : 1;
   } catch (error) {
-    process.stdout.write(`${JSON.stringify({ ok: false, error: { code: error.code ?? "ERROR", message: error.message } })}\n`);
-    process.exitCode = error.code === "USAGE" ? 2 : 1;
+    stdout.write(`${JSON.stringify({ ok: false, error: { code: error.code ?? "ERROR", message: error.message } })}\n`);
+    return error.code === "USAGE" ? 2 : 1;
   }
 }
 
-main();
+// The scripts each command group runs. Each exports `main(arguments, { invokedPath })`,
+// which writes its own output and returns its exit code.
+const SCRIPTS = {
+  map: "./resolve-repository-map.mjs",
+  stage: "./stage-boundary.mjs",
+  journal: "./lifecycle-journal.mjs",
+};
+
+/**
+ * Runs one command and returns its exit code. `nodeVersion`, `stdout` and
+ * `stderr` can be replaced for tests; the routed scripts write to the process.
+ */
+export async function run(arguments_, {
+  invokedPath = process.argv[1],
+  nodeVersion = process.versions.node,
+  stdout = process.stdout,
+  stderr = process.stderr,
+} = {}) {
+  const problem = nodeVersionProblem(nodeVersion);
+  if (problem) {
+    stderr.write(`${problem}\n`);
+    return 1;
+  }
+
+  const [group, ...rest] = arguments_;
+  if (Object.hasOwn(SCRIPTS, group)) {
+    const { main } = await import(SCRIPTS[group]);
+    return main(rest, { invokedPath });
+  }
+  switch (group) {
+    case "artifacts":
+      return artifacts(rest, { invokedPath, stdout, stderr });
+    case "version": {
+      if (rest.length > 0) break;
+      const { resolveVersion } = await import("./lib/version.mjs");
+      stdout.write(`${JSON.stringify(resolveVersion())}\n`);
+      return 0;
+    }
+    case "help":
+    case "--help":
+    case "-h":
+      stdout.write(`${usage}\n`);
+      return 0;
+  }
+  stderr.write(`${usage}\n`);
+  return 2;
+}
+
+// Linked installs start this file through a link, so compare real paths.
+function invokedDirectly() {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+  } catch {
+    return false;
+  }
+}
+
+if (invokedDirectly()) {
+  run(process.argv.slice(2)).then((code) => {
+    process.exitCode = code;
+  });
+}

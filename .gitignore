@@ -7,3 +7,6 @@ node_modules/
 .superpowers/
 worktrees/
 
+
+# Written by `myflow release` into a skill set folder; never committed.
+skills/myflow/release.json
