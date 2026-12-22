@@ -33,6 +33,15 @@ export const KNOWN_HOSTS = Object.freeze([
   Object.freeze({ host: "claude-code", sessionVariable: "CLAUDE_CODE_SESSION_ID" }),
 ]);
 
+/**
+ * Variables that move an agent's own home folder. `lib/agent-folders.mjs`
+ * reads them through this table, so the variable names stay in this module.
+ *
+ * - `codex`: Codex reads its configuration and plugins from this folder,
+ *   which `agent-folders.mjs` defaults when it is unset.
+ */
+export const AGENT_HOME_VARIABLES = Object.freeze({ codex: "CODEX_HOME" });
+
 function value(environment, name) {
   const found = environment?.[name];
   return typeof found === "string" && found.trim().length > 0 ? found.trim() : undefined;

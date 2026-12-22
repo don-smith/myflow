@@ -9,6 +9,8 @@
  *   myflow journal <validate|<event command>> ...
  *   myflow artifacts <init|sync|import|pull|status> ...
  *   myflow version
+ *   myflow setup [--bin <directory>] [--agent claude|agents]... [--dry-run]
+ *   myflow doctor [--cwd <directory>]
  *
  * `map`, `stage` and `journal` run `resolve-repository-map.mjs`,
  * `stage-boundary.mjs` and `lifecycle-journal.mjs`, with the same output and
@@ -30,6 +32,8 @@ export const usage = `usage: myflow <command> [arguments]
   journal <validate|<event command>> ...
   artifacts <init|sync|import|pull|status> [--cwd <directory>] ...
   version
+  setup [--bin <directory>] [--agent claude|agents]... [--dry-run]
+  doctor [--cwd <directory>]
 Run a command group with no arguments to see its own usage.`;
 
 const artifactsUsage = `usage: myflow artifacts <command> [--cwd <directory>]
@@ -138,6 +142,48 @@ async function artifacts(arguments_, { invokedPath, stdout, stderr }) {
   }
 }
 
+const setupUsage = "usage: myflow setup [--bin <directory>] [--agent claude|agents]... [--dry-run]";
+const doctorUsage = "usage: myflow doctor [--cwd <directory>]";
+
+async function setupCommand(arguments_, { stdout, stderr }) {
+  const { AGENT_FOLDER_IDS } = await import("./lib/agent-folders.mjs");
+  const options = { agents: [], dryRun: false };
+  for (let index = 0; index < arguments_.length; index += 1) {
+    const flag = arguments_[index];
+    const value = arguments_[index + 1];
+    if (flag === "--dry-run") {
+      options.dryRun = true;
+    } else if (flag === "--bin" && value) {
+      options.bin = resolve(value);
+      index += 1;
+    } else if (flag === "--agent" && AGENT_FOLDER_IDS.includes(value)) {
+      if (!options.agents.includes(value)) options.agents.push(value);
+      index += 1;
+    } else {
+      stderr.write(`${setupUsage}\n`);
+      return 2;
+    }
+  }
+  if (options.agents.length === 0) delete options.agents;
+  const { setup } = await import("./lib/setup.mjs");
+  const result = setup(options);
+  stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  return result.ok ? 0 : 1;
+}
+
+async function doctorCommand(arguments_, { nodeVersion, stdout, stderr }) {
+  let cwd = process.cwd();
+  if (arguments_.length === 2 && arguments_[0] === "--cwd") cwd = resolve(arguments_[1]);
+  else if (arguments_.length > 0) {
+    stderr.write(`${doctorUsage}\n`);
+    return 2;
+  }
+  const { doctor } = await import("./lib/doctor.mjs");
+  const report = await doctor({ cwd, nodeVersion });
+  stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  return report.ok ? 0 : 1;
+}
+
 // The scripts each command group runs. Each exports `main(arguments, { invokedPath })`,
 // which writes its own output and returns its exit code.
 const SCRIPTS = {
@@ -170,6 +216,10 @@ export async function run(arguments_, {
   switch (group) {
     case "artifacts":
       return artifacts(rest, { invokedPath, stdout, stderr });
+    case "setup":
+      return setupCommand(rest, { stdout, stderr });
+    case "doctor":
+      return doctorCommand(rest, { nodeVersion, stdout, stderr });
     case "version": {
       if (rest.length > 0) break;
       const { resolveVersion } = await import("./lib/version.mjs");
