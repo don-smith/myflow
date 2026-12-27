@@ -581,7 +581,7 @@ test("the fail rule carries the loop-back 2 bar and the gate basis lists its exc
 
 // Only a Must criterion is a `must-criterion` trace; a missed Should criterion never blocks on its own (MF-3).
 const assertShouldNeverBlocksContract = (skill) => {
-  assert.match(skill, /- `must-criterion <ref>`: a Must acceptance criterion, cited by its alignment ID, such as `M2`\./);
+  assert.match(skill, /- `must-criterion <ref>`: a Must acceptance criterion, cited by its alignment ID, such as `M2`, or by its position or quoted text when the alignment has no IDs\./);
   assertPositiveContract(
     skill,
     /A missed Should criterion is never a `must-criterion` trace\. Unless another trace holds on its own, it takes `Trace: none` and is a follow-up that does not block\./,

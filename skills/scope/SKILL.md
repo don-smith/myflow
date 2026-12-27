@@ -61,11 +61,11 @@ Acceptance criteria must be observable but normally do not name files, test name
 
 Sort the acceptance criteria into three tiers:
 
-- **Must** criteria (`M1`, `M2`, …) are what the work answers to. Only a missed Must criterion can block Verify.
-- **Should** criteria (`S1`, `S2`, …) are wanted, and Verify checks them. A missed Should criterion is a follow-up.
+- **Must** criteria (`M1`, `M2`, …) are what the work answers to. Among acceptance criteria, only a Must criterion is a `must-criterion` trace.
+- **Should** criteria (`S1`, `S2`, …) are wanted, and Verify checks them. A missed Should criterion does not block on its own; it is a follow-up unless another trace holds.
 - **Explicitly deferred** items are wanted later, not in this work. They carry no ID, and each names its destination: a ticket, or `none yet`.
 
-Non-goals stay a separate list. A non-goal is never part of this work; an Explicitly deferred item is wanted later. The tiers only sort the criteria; they add no step and no gate. Scope may also record an optional one-line appetite that bounds this iteration, such as "first iteration: happy path and data integrity; concurrency and recovery are out."
+Non-goals stay a separate list. A non-goal is never part of this work; an Explicitly deferred item is wanted later. Scope may also record an optional one-line appetite that bounds this iteration, such as "first iteration: happy path and data integrity; concurrency and recovery are out."
 
 ## 3. Establish the workstream and checkout path
 

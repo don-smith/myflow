@@ -51,7 +51,7 @@ Retain only actionable findings. Assign a stable ID (`CR-001`, `SM-001`, or `SF-
 
 Every P0/P1 finding also carries `Trace:`, the commitment it breaks. Use exactly one value:
 
-- `must-criterion <ref>`: a Must acceptance criterion, cited by its alignment ID, such as `M2`. When an alignment does not tier its criteria, every criterion counts as Must.
+- `must-criterion <ref>`: a Must acceptance criterion, cited by its alignment ID, such as `M2`, or by its position or quoted text when the alignment has no IDs. When an alignment does not tier its criteria, every criterion counts as Must.
 - `adr <ref>`: an architecture decision record.
 - `architectural-rule <source>`: an architectural rule in a mapped or linked source.
 - `golden-path <correctness|data-integrity|security>`: a correctness, data-integrity, or security failure on the golden path. A severe security or data-loss risk counts even when it is uncommon.

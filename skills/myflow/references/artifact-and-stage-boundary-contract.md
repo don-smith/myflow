@@ -180,7 +180,7 @@ Scope acceptance criteria state the outcome that matters to users, operators, or
 
 Plan owns the verification map. It connects every applicable acceptance criterion to an observable behavior or seam, test level, test location or command, status, and any deliberate exclusion. This preserves intent while making implementation and verification executable.
 
-Scope sorts the acceptance criteria into tiers. Only a missed Must criterion can block Verify. Plan maps and checks Should criteria, but a missed Should criterion is a follow-up. Each Explicitly deferred item names its destination: a ticket, or `none yet`. Plan lists it as an exclusion and does not map it as work. Criteria are cited by ID, such as `M1` or `S2`. When an alignment does not tier its criteria, every criterion counts as Must.
+Scope sorts the acceptance criteria into tiers. Among acceptance criteria, only a Must criterion is a `must-criterion` trace. A missed Should criterion does not block on its own; it is a follow-up unless another trace holds. Plan maps and checks Should criteria. Each Explicitly deferred item names its destination: a ticket, or `none yet`. Plan lists it as an exclusion and does not map it as work. Criteria are cited by ID, such as `M1` or `S2`. When an alignment does not tier its criteria, every criterion counts as Must.
 
 Plan carries each criterion's tier and does not change it. A tier change is a changed acceptance criterion and returns to Scope. The Scope tier Explicitly deferred differs from Verify's `deferred` status, which marks a finding that a recorded decision defers.
 

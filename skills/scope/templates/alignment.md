@@ -37,7 +37,7 @@ suggested_next_action: "{skill and artifact path}"
 
 ### Should
 
-- [ ] S1 — {Wanted, observable outcome; a miss is a follow-up}
+- [ ] S1 — {Wanted, observable outcome; a miss is a follow-up unless another trace holds}
 
 ### Explicitly deferred
 

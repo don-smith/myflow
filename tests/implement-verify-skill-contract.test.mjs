@@ -718,7 +718,7 @@ test("Verify treats a failing Should criterion as a follow-up and lets a cut mov
     read("skills/verify/templates/validation.md"),
   ]);
 
-  assert.match(verify, /Use the plan's verification map[^\n]*A failing Should criterion is a follow-up, not a blocker\./);
+  assert.match(verify, /Use the plan's verification map[^\n]*A failing Should criterion is a follow-up unless another trace holds\./);
   assert.match(
     verify,
     /Cut: a Scope correction[^\n]*A cut may also move a Must criterion to Should or Explicitly deferred; that is still a Scope correction and starts a new review chain\./,
@@ -727,5 +727,5 @@ test("Verify treats a failing Should criterion as a follow-up and lets a cut mov
   assert.doesNotMatch(verify, /Defer:[^\n]*Explicitly deferred/);
   assert.match(template, /^\| Tier \| Acceptance criterion \| Evidence \/ seam \| Result \|$/m);
   assert.match(template, /^\| \{Must \| Should\} \| \{criterion ID\} \|/m);
-  assert.match(template, /A failing Should criterion is a follow-up, not a blocker\./);
+  assert.doesNotMatch(template, /Should criterion is a follow-up/);
 });

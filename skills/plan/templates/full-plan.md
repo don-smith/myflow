@@ -17,7 +17,7 @@ related_artifacts:
 
 ## Outcome and Acceptance Criteria
 
-{Tiers as Scope set them. Plan does not change a tier.}
+{Tiers as Scope set them.}
 
 - [ ] M1 — {Must: observable outcome from Scope}
 - [ ] S1 — {Should: observable outcome from Scope}

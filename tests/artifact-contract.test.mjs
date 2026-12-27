@@ -37,8 +37,8 @@ test("artifact contract defines common stage handoffs and right-sized planning",
   assert.match(scopeRow, /Must, Should, and Explicitly deferred tiers/);
   assert.match(scopeRow, /optional appetite/);
   for (const tierRule of [
-    "Only a missed Must criterion can block Verify.",
-    "Plan maps and checks Should criteria, but a missed Should criterion is a follow-up.",
+    "Among acceptance criteria, only a Must criterion is a `must-criterion` trace.",
+    "A missed Should criterion does not block on its own; it is a follow-up unless another trace holds. Plan maps and checks Should criteria.",
     "Each Explicitly deferred item names its destination: a ticket, or `none yet`. Plan lists it as an exclusion and does not map it as work.",
     "Criteria are cited by ID, such as `M1` or `S2`.",
     "When an alignment does not tier its criteria, every criterion counts as Must.",
@@ -102,7 +102,6 @@ test("scope sorts acceptance criteria into Must, Should and Explicitly deferred 
   assert.match(scope, /\*\*Should\*\* criteria \(`S1`, `S2`, …\)/);
   assert.match(scope, /\*\*Explicitly deferred\*\* items[^\n]*carry no ID[^\n]*destination: a ticket, or `none yet`/);
   assert.match(scope, /A non-goal is never part of this work/);
-  assert.match(scope, /The tiers only sort the criteria; they add no step and no gate/);
   assert.match(scope, /optional one-line appetite/i);
   assert.match(
     scope,
@@ -133,9 +132,9 @@ test("plan carries tiers into the verification map and returns a tier change to 
 
   assert.match(plan, /Carry each acceptance criterion's tier from Scope/);
   assert.match(plan, /Must criteria are blocking/);
-  assert.match(plan, /Should criteria are mapped and checked, but they do not block/);
+  assert.match(plan, /Should criteria are mapped and checked, but a missed one does not block on its own/);
   assert.match(plan, /List Explicitly deferred items under Explicit Exclusions with their destination; do not map them as work/);
-  assert.match(plan, /When the alignment does not tier its criteria, every criterion is Must/);
+  assert.match(plan, /When the alignment does not tier its criteria, every criterion counts as Must/);
   assert.match(plan, /Plan does not change a tier\. A tier change is a changed acceptance criterion and returns to Scope/);
   assert.match(plan, /Outcome or acceptance criterion changed, including a criterion's tier → return to Scope/);
 
@@ -144,6 +143,57 @@ test("plan carries tiers into the verification map and returns a tier change to 
     assert.match(template, /^\| \{Must \| Should\} \| \{criterion ID\} \|/m);
     assert.match(template, /^- \{Explicitly deferred item\} — Explicitly deferred, \{ticket reference, or `none yet`\}$/m);
     assert.match(template, /^- \[ \] M1 — /m);
+  }
+});
+
+// CR-001: a missed Should criterion does not block on its own; another trace (ADR, rule, golden path) still can.
+const shouldRuleSites = [
+  "skills/myflow/references/artifact-and-stage-boundary-contract.md",
+  "skills/scope/SKILL.md",
+  "skills/scope/templates/alignment.md",
+  "skills/plan/SKILL.md",
+  "skills/verify/SKILL.md",
+  "skills/verify/templates/validation.md",
+  "docs/index.html",
+  "docs/myflow-workflow-status-and-alignment.md",
+];
+
+const assertShouldExceptionKept = (path, text) => {
+  const sentences = text
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\n[ \t]+(?=[a-z])/g, " ")
+    .split(/\n|(?<=[.}])\s+/);
+  for (const sentence of sentences) {
+    assert.doesNotMatch(sentence, /only a missed Must criterion can block/i, `${path}: ${sentence}`);
+    const restatesShouldRule =
+      /\bShould\b/.test(sentence) && /follow-up|not a blocker|do(?:es)? not block/i.test(sentence);
+    const alignmentShouldLine = /^- \[ \] S1 — /.test(sentence) || /\{Wanted, observable outcome; a miss/.test(sentence);
+    if (restatesShouldRule || alignmentShouldLine) {
+      assert.match(sentence, /unless another trace holds|on its own/i, `${path} keeps the exception: ${sentence}`);
+    }
+  }
+};
+
+test("every restatement of the Should rule keeps the another-trace exception", async () => {
+  const texts = await Promise.all(shouldRuleSites.map(read));
+  shouldRuleSites.forEach((path, index) => assertShouldExceptionKept(path, texts[index]));
+
+  const [contract, scope] = texts;
+  assert.ok(
+    contract.includes(
+      "Among acceptance criteria, only a Must criterion is a `must-criterion` trace. A missed Should criterion does not block on its own; it is a follow-up unless another trace holds.",
+    ),
+  );
+  assert.match(scope, /A missed Should criterion does not block on its own; it is a follow-up unless another trace holds\./);
+
+  for (const mutant of [
+    "A missed Should criterion is a follow-up, not a blocker.",
+    "Only a missed Must criterion can block Verify.",
+    "Should criteria are mapped and checked, but they do not block.",
+  ]) {
+    for (const index of [0, 1, 3, 4]) {
+      assert.throws(() => assertShouldExceptionKept(shouldRuleSites[index], `${texts[index]}\n${mutant}\n`));
+    }
   }
 });
 

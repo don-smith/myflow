@@ -15,7 +15,7 @@ related_artifacts: []
 
 ## Outcome and Acceptance Criteria
 
-{Link or restate the outcome-level acceptance criteria from Scope, with their tiers. Plan does not change a tier.}
+{Link or restate the outcome-level acceptance criteria from Scope, with their tiers.}
 
 - [ ] M1 — {Must: observable outcome}
 - [ ] S1 — {Should: observable outcome}
