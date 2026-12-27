@@ -38,6 +38,7 @@ test("onboard templates separate durable repository facts from run and evaluatio
   assert.match(map, /## Operating instructions/);
   assert.match(map, /## Validation/);
   assert.match(map, /## Unknowns and decisions needed/);
+  assert.match(map, /^\| Tracker \|[^\n]*where tickets go[^\n]*create and assign[^\n]*decision owner/m);
   assert.match(report, /## MyFlow capability gaps/);
   assert.match(report, /## Evaluation handoff/);
   assert.match(evaluation, /## Scorecard/);

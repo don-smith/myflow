@@ -623,7 +623,9 @@
           Execute the plan's verification map, then run code review over the exact implementation scope —
           a commit range or commit list, never an approximation. Three lanes read the change in fresh
           context: <strong>Correctness and Risk</strong>, <strong>Standards and Maintainability</strong>,
-          <strong>Spec Fidelity</strong>. Confirmed P0 and P1 findings block; P2 does not.
+          <strong>Spec Fidelity</strong>. A confirmed P0 or P1 blocks only when it traces to a Must criterion,
+          an ADR or architectural rule, or a golden-path correctness, data-integrity, or security failure.
+          Untraced findings and unfixed P2s become tracker follow-ups.
         </p>
         <div class="io">
           <div class="io-item">
@@ -637,7 +639,9 @@
         </div>
         <div class="gate">
           <strong>A finding is verified before it blocks.</strong> P0 and P1 candidates get independent
-          verification, so review pressure lands on real defects rather than on volume.
+          verification, so review pressure lands on real defects rather than on volume. Loop-backs are bounded:
+          re-reviews cover only the fix, the second needs executed evidence and a root-cause tag, and the third
+          pauses the workstream until the decision owner decides fix, defer, or cut. Running out is never a pass.
         </div>
       </div>
     </article>

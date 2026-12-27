@@ -74,7 +74,7 @@ Every non-trivial workstream has an executable plan. Its **design disposition** 
 
 Execute the accepted plan autonomously. Follow its test-first slices and verification map; use the canonical `tdd` skill again only if a design gap appears. After every completed plan phase whose automated criteria and required checks are green, invoke `commit` to create one atomic phase commit. Update the implementation checkpoint with the commit hash and any outstanding manual verification. After the final phase, the same parent session loads the installed `verify` skill and executes it immediately; invoking `verify` by hand is recovery/rehydration guidance, not a user-operated gate.
 
-When failed Verify returns an implementation defect after all original phases are complete, create one bounded corrective phase from the linked findings. A fresh-context implementation subagent owns the corrective phase. The parent delegates it fresh; after the corrective phase is green, commit it, update the plan and workstream checkpoints, and immediately rerun complete Verify.
+When failed Verify returns an implementation defect after all original phases are complete, create one bounded corrective phase from the linked findings. A fresh-context implementation subagent owns the corrective phase. The parent delegates it fresh; after the corrective phase is green, commit it, update the plan and workstream checkpoints, and immediately rerun complete Verify. A corrective phase runs only when the failed report records `loop_back` 1 or 2, or after a fix decision recorded in `workstream.md`. Discovered work becomes a ticket, not part of the phase.
 
 **Artifact:** implementation checkpoint or updated plan state, plus the working tree.
 
@@ -83,6 +83,8 @@ When failed Verify returns an implementation defect after all original phases ar
 **Orchestrator:** `verify`
 
 Verify the implementation against the plan and its success criteria. Run automated checks, inspect the implementation, and load and execute the installed sibling `code-review` skill in the current run with the exact implementation scope and accepted plan. Persist its provenance and result as a separate review artifact. When the work has human-facing or external behavior, prepare a manual-verification brief for the developer.
+
+A confirmed P0/P1 finding blocks only when it traces to a Must criterion, an ADR or architectural rule, or a golden-path correctness, data-integrity, or security failure. Untraced P0/P1 findings and unfixed P2 findings become follow-up tickets in the tracker the repository map names; P2 does not block. After a loop-back, review covers only the fix. On the second loop-back, a finding blocks only with executed evidence and a root-cause tag. The third loop-back is a decision request: the workstream pauses, blocked, until the decision owner decides fix (the count resets), defer, or cut. Running out of loop-backs is never a pass. The `verify` skill holds the details.
 
 **Artifact:** validation report and any repository-specific review evidence.
 
@@ -96,7 +98,7 @@ Leave the workstream in a clean, understandable, low-debt state. Close begins on
 
 ## Lifecycle
 
-For durable workstreams, `myflow stage` records stage entry, accepted artifacts, stage exit, and optional findings. The command derives idempotency keys and syncs the workstream. Never write journal JSONL or invent keys. Stage artifacts govern decisions; the journal records history, not permission to do work. `myflow journal` records blocks and verification results when available. See `references/stage-boundary.md` for commands and recovery guidance.
+For durable workstreams, `myflow stage` records stage entry, accepted artifacts, stage exit, and optional findings. The command derives idempotency keys and syncs the workstream. Never write journal JSONL or invent keys. Stage artifacts govern decisions; the journal records history, not permission to do work. `myflow journal` records blocks and verification results when available. A decision request pauses the workstream as `blocked` on the decision owner; only a recorded decision unblocks it. See `references/stage-boundary.md` for commands and recovery guidance.
 
 Corrections return to their owner: changed outcomes to Scope, architecture to Plan/design, plans to Plan/planning, and implementation defects to Implement. Record the finding and evidence in the workstream artifact, then enter the owning stage as often as needed. The command ends a different open attempt as superseded; use `--new-attempt` to revisit the stage just completed. Preserve earlier artifacts and attempts. Re-run affected downstream work and fresh Verify before Close. Check the passing review evidence there. A journal error is visible audit debt, never permission to stop legitimate work; do not claim a missing event exists. Historical correction episodes remain readable but are not required for new work.
 

@@ -52,7 +52,7 @@ If no map exists, run `target`. Use its `mapPath` as the preferred writable loca
 
 ### 3. Inspect before asking
 
-Inspect applicable instruction files, manifests/task runners, CI, documentation, status/changelog/runbook locations, ADR/glossary candidates, local skills/templates, and Git delivery conventions. Record each source and what it establishes. This is discovery, not an architecture review; recommend a dedicated assessment only when evidence warrants it.
+Inspect applicable instruction files, manifests/task runners, CI, documentation, status/changelog/runbook locations, the ticket tracker, ADR/glossary candidates, local skills/templates, and Git delivery conventions. Record each source and what it establishes. Record the tracker, who may create and assign tickets, and the decision owner in the map's `Tracker` row like any other row; it is a material unknown only when missing. This is discovery, not an architecture review; recommend a dedicated assessment only when evidence warrants it.
 
 ### 4. Ask only material unresolved questions
 

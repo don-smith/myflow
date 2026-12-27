@@ -46,6 +46,7 @@ This is a compact index of repository-specific workflow knowledge. Linked source
 | Status / backlog | `{path | none found | unknown}` | `{when to update}` |
 | Changelog / release notes | `{path | none found | unknown}` | `{when required}` |
 | Branch, commit, PR, and integration | `{source or confirmed convention | unknown}` | `{what MyFlow must do}` |
+| Tracker | `{tracker and where tickets go (project or epic) | none | unknown}`; who may create and assign tickets: `{people or agents}`; decision owner: `{person | unknown}` | Verify files follow-ups here and assigns a decision request to the decision owner; with no tracker, Verify lists the follow-ups in its report |
 
 ## MyFlow artifacts
 

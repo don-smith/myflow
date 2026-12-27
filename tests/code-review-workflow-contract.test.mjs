@@ -46,12 +46,15 @@ const assertReviewIdentityContract = (document) => {
   );
 };
 
-const assertSeverityGateContract = (document) => {
+// Prose form of the traced gate, for the public documents that summarise Verify.
+const assertTracedProseGateContract = (document) => {
   assertPositiveContract(
     document,
-    /confirmed P0\/P1[^.\n]*(?:fail|block)/i,
-    /confirmed P0\/P1[^.;\n]*(?:do not|does not|must not|never)[^.;\n]*(?:fail|block)/i,
+    /confirmed P0\/P1 finding blocks only when it traces to a Must criterion, an ADR or architectural rule, or a golden-path correctness, data-integrity, or security failure/i,
+    /confirmed P0\/P1[^.;\n]*(?:do not|does not|must not|never)[^.;\n]*block/i,
   );
+  assert.match(document, /Untraced P0\/P1 findings[^.;\n]*follow-up/i);
+  assert.doesNotMatch(document, /confirmed P0\/P1 findings block/i);
 };
 
 // The gate blocks only on confirmed P0/P1 findings that trace to a commitment.
@@ -304,9 +307,15 @@ test("public workflow contract names the substantive review gate", async () => {
     assert.match(document, /Correctness and Risk/i);
     assert.match(document, /Standards and Maintainability/i);
     assert.match(document, /Spec Fidelity/i);
-    assertSeverityGateContract(document);
+    assertTracedProseGateContract(document);
     assert.match(document, /P2[^.]*does not block/is);
   }
+
+  const unconditional = documents[0].replace(
+    /A confirmed P0\/P1 finding blocks only when it traces to[^.]*\./,
+    "Confirmed P0/P1 findings block.",
+  );
+  assert.throws(() => assertTracedProseGateContract(unconditional));
 });
 
 test("review skill and template use sentence-case headings without em dashes", async () => {

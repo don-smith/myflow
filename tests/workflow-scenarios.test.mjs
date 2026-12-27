@@ -41,3 +41,21 @@ test("public workflow documentation agrees on resolver, stages, and telemetry", 
   assert.doesNotMatch(myflow, /After documentation, status, learning, retrospective/i);
   assert.doesNotMatch(myflow, /Resolve all tabled items/i);
 });
+
+test("public documents agree on the traced gate and the third loop-back escalation", async () => {
+  const [readme, contract, myflow, site] = await Promise.all([
+    read("README.md"),
+    read("skills/myflow/references/artifact-and-stage-boundary-contract.md"),
+    read("skills/myflow/SKILL.md"),
+    read("docs/index.html"),
+  ]);
+  for (const document of [readme, contract, myflow]) {
+    assert.match(document, /confirmed P0\/P1 finding blocks only when it traces to/i);
+    assert.match(document, /third loop-back is a decision request[^.]*blocked[^.]*decision owner[^.]*fix[^.]*defer[^.]*cut/i);
+    assert.match(document, /never a pass/i);
+    assert.match(document, /`verify` skill/);
+  }
+  for (const document of [readme, contract, myflow, site]) {
+    assert.doesNotMatch(document, /Confirmed P0(?:\/| and )P1 findings block/i);
+  }
+});
