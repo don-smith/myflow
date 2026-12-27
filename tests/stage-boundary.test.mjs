@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile as execFileCallback } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -13,6 +13,7 @@ import { stageBoundaryKey } from "../skills/myflow/scripts/stage-boundary.mjs";
 const execFile = promisify(execFileCallback);
 const boundary = new URL("../skills/myflow/scripts/stage-boundary.mjs", import.meta.url).pathname;
 const cli = new URL("../skills/myflow/scripts/cli.mjs", import.meta.url).pathname;
+const historicalFixture = new URL("./fixtures/historical-stage-pulse/", import.meta.url).pathname;
 const IDENTITY = ["github.com", "acme", "widgets"];
 const WORKSTREAM = "boundary-demo";
 
@@ -68,7 +69,6 @@ async function fixture({ remote = true } = {}) {
     workstreamRoot,
     workstreamDirectory,
     journalPath: join(workstreamDirectory, "lifecycle", "events.jsonl"),
-    feedbackPath: join(workstreamDirectory, "feedback", "events.jsonl"),
   };
   await mkdir(workstreamDirectory, { recursive: true });
   await writeFile(join(workstreamDirectory, "workstream.md"), "# Boundary demo\n");
@@ -97,7 +97,7 @@ test("corrections revisit stages and record fresh Verify evidence without journa
   const c = await fixture({ remote: false });
   t.after(() => rm(c.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
   const enter = (stage, activity) => run(c, "enter", "--stage", stage, "--activity", activity);
-  const exit = (stage, activity) => run(c, "exit", "--stage", stage, "--activity", activity, "--feedback", "skipped");
+  const exit = (stage, activity) => run(c, "exit", "--stage", stage, "--activity", activity);
   await enter("Scope", "scope"); await exit("Scope", "scope");
   await enter("Plan", "planning"); await exit("Plan", "planning");
   await enter("Implement", "phase"); await exit("Implement", "phase");
@@ -140,7 +140,7 @@ test("corrections revisit stages and record fresh Verify evidence without journa
   assert.equal(JSON.parse(stdout).event.kind, "verification.completed");
   await exit("Verify", "verification");
   await enter("Close", "closeout"); await run(c, "exit", "--stage", "Close", "--activity", "closeout",
-    "--feedback", "skipped", "--terminal-reason", "workstream-closed");
+    "--terminal-reason", "workstream-closed");
   const result = await validateLifecycleJournal(c.journalPath);
   assert.equal(result.valid, true, JSON.stringify(result.errors));
   assert.equal(result.state.closed, true);
@@ -152,7 +152,7 @@ test("documented Verify-to-Design commands have complete flags and run after Ver
   const c = await fixture({ remote: false });
   t.after(() => rm(c.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
   await journeyToVerify(c);
-  await run(c, "exit", "--stage", "Verify", "--activity", "verification", "--feedback", "skipped");
+  await run(c, "exit", "--stage", "Verify", "--activity", "verification");
   await mkdir(join(c.workstreamDirectory, "verify"), { recursive: true });
   await writeFile(join(c.workstreamDirectory, "verify", "findings.md"), "Architecture assumption changed\n");
 
@@ -189,10 +189,10 @@ test("a new attempt in the same stage is explicit and keeps the earlier attempt 
   const c = await fixture({ remote: false });
   t.after(() => rm(c.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
   await run(c, "enter", "--stage", "Scope", "--activity", "scope");
-  await run(c, "exit", "--stage", "Scope", "--activity", "scope", "--feedback", "skipped");
+  await run(c, "exit", "--stage", "Scope", "--activity", "scope");
   const prior = (await validateLifecycleJournal(c.journalPath)).state.attempts[0];
   await assert.rejects(run(c, "exit", "--stage", "Scope", "--activity", "scope",
-    "--feedback", "skipped", "--new-attempt"), /new-attempt belongs to enter/);
+    "--new-attempt"), /new-attempt belongs to enter/);
   await assert.rejects(run(c, "enter", "--stage", "Scope", "--activity", "scope"), /new-attempt/);
   await run(c, "enter", "--stage", "Scope", "--activity", "scope", "--new-attempt");
   const state = (await validateLifecycleJournal(c.journalPath)).state;
@@ -213,19 +213,71 @@ test("enter, accept, and exit produce a valid journal", async (t) => {
   const accepted = await run(context, "accept", "--stage", "Scope", "--activity", "scope", "--artifact", "scope/alignment.md");
   assert.deepEqual(kinds(accepted), ["artifact.accepted"]);
 
-  const exited = await run(context, "exit", "--stage", "Scope", "--activity", "scope", "--feedback", "smooth");
-  assert.deepEqual(kinds(exited), [
-    "feedback.requested",
-    "feedback.recorded",
-    "activity.completed",
-    "stage.completed",
-  ]);
-  assert.equal(exited.feedback.status, "recorded");
+  const exited = await run(context, "exit", "--stage", "Scope", "--activity", "scope");
+  assert.deepEqual(kinds(exited), ["activity.completed", "stage.completed"]);
+  assert.ok(!("feedback" in exited), "the receipt carries no feedback");
 
   const validation = await validateLifecycleJournal(context.journalPath);
   assert.equal(validation.valid, true, JSON.stringify(validation.errors));
-  assert.equal(validation.eventCount, 8);
+  assert.equal(validation.eventCount, 6);
   assert.equal(validation.state.attempts[0].terminalReason, "advanced");
+  const journal = await readFile(context.journalPath, "utf8");
+  assert.doesNotMatch(journal, /"kind":"feedback\./, "no stage boundary writes a feedback event");
+  await assert.rejects(stat(join(context.workstreamDirectory, "feedback")), { code: "ENOENT" });
+});
+
+test("the removed feedback flags are usage errors on enter, exit and correct", async (t) => {
+  const context = await fixture({ remote: false });
+  t.after(() => rm(context.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
+  await run(context, "enter", "--stage", "Scope", "--activity", "scope");
+  const journal = await readFile(context.journalPath, "utf8");
+
+  const subcommands = [
+    ["enter", "--stage", "Scope", "--activity", "scope"],
+    ["exit", "--stage", "Scope", "--activity", "scope"],
+    ["correct", "--action", "note", "--stage", "Scope", "--activity", "scope"],
+  ];
+  for (const subcommand of subcommands) {
+    for (const [flag, value] of [["--feedback", "smooth"], ["--note", "A sentence."], ["--host-capability", "plain-text"]]) {
+      await assert.rejects(run(context, ...subcommand, flag, value), (error) => {
+        assert.equal(error.code, 2, `${subcommand[0]} ${flag} must exit 2`);
+        assert.match(error.stderr, new RegExp(`unknown option: ${flag}`));
+        return true;
+      });
+    }
+  }
+  assert.equal(await readFile(context.journalPath, "utf8"), journal, "a refused flag records nothing");
+});
+
+test("a journal with historical feedback events validates and continues through Close", async (t) => {
+  const context = await fixture({ remote: false });
+  t.after(() => rm(context.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
+  // Written by the pre-MF-1 command: Scope with a recorded rating, Plan skipped, Implement pending.
+  await cp(historicalFixture, context.workstreamDirectory, { recursive: true });
+  const historical = await readFile(context.journalPath, "utf8");
+  assert.match(historical, /"feedbackStatus":"pending"[^\n]*"kind":"feedback\.recorded"/);
+
+  const { stdout } = await execFile(process.execPath,
+    [cli, "journal", "validate", "--workstream-id", WORKSTREAM, "--repository-root", context.repo],
+    { env: context.env, cwd: context.repo });
+  const validation = JSON.parse(stdout);
+  assert.equal(validation.valid, true, JSON.stringify(validation.errors));
+  assert.deepEqual(validation.state.feedback.map(({ status }) => status), ["requested", "recorded", "requested", "skipped", "pending"]);
+
+  const verifyEntry = await run(context, "enter", "--stage", "Verify", "--activity", "verification");
+  assert.deepEqual(kinds(verifyEntry), ["stage.entered", "activity.entered"]);
+  assert.ok(!("pendingFeedback" in verifyEntry), "Verify entry no longer reports Implement's pending feedback");
+  await run(context, "exit", "--stage", "Verify", "--activity", "verification");
+  await run(context, "enter", "--stage", "Close", "--activity", "closeout");
+  const closed = await run(context, "exit", "--stage", "Close", "--activity", "closeout", "--terminal-reason", "workstream-closed");
+  assert.deepEqual(kinds(closed), ["activity.completed", "stage.completed", "workstream.closed"]);
+
+  const journal = await readFile(context.journalPath, "utf8");
+  assert.ok(journal.startsWith(historical), "history is kept byte for byte");
+  assert.doesNotMatch(journal.slice(historical.length), /"kind":"feedback\./);
+  const final = await validateLifecycleJournal(context.journalPath);
+  assert.equal(final.valid, true, JSON.stringify(final.errors));
+  assert.equal(final.state.closed, true);
 });
 
 test("rerunning each command changes nothing", async (t) => {
@@ -238,7 +290,7 @@ test("rerunning each command changes nothing", async (t) => {
   const invocations = [
     ["enter", "--stage", "Scope", "--activity", "scope"],
     ["accept", "--stage", "Scope", "--activity", "scope", "--artifact", "scope/alignment.md"],
-    ["exit", "--stage", "Scope", "--activity", "scope", "--feedback", "rough", "--note", "The resolver was hard to find."],
+    ["exit", "--stage", "Scope", "--activity", "scope"],
   ];
   for (const invocation of invocations) {
     await run(context, ...invocation);
@@ -250,91 +302,7 @@ test("rerunning each command changes nothing", async (t) => {
     );
     assert.equal(await readFile(context.journalPath, "utf8"), journal, `${invocation[0]} rewrote the journal`);
   }
-  const records = (await readFile(context.feedbackPath, "utf8")).trim().split("\n");
-  assert.equal(records.length, 1, "the private feedback store holds one record for the attempt");
   assert.equal((await validateLifecycleJournal(context.journalPath)).valid, true);
-});
-
-test("Implement's pending feedback is reported and answered at Verify entry", async (t) => {
-  const context = await fixture();
-  t.after(() => rm(context.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
-
-  await run(context, "enter", "--stage", "Scope", "--activity", "scope");
-  await run(context, "exit", "--stage", "Scope", "--activity", "scope", "--feedback", "smooth");
-  await run(context, "enter", "--stage", "Plan", "--activity", "planning");
-  await run(context, "exit", "--stage", "Plan", "--activity", "planning", "--feedback", "smooth");
-
-  await run(context, "enter", "--stage", "Implement", "--activity", "phase", "--label", "phase-1");
-  const secondPhase = await run(context, "enter", "--stage", "Implement", "--activity", "phase", "--label", "phase-2");
-  assert.deepEqual(kinds(secondPhase), ["stage.entered", "activity.completed", "activity.entered"]);
-  assert.equal(secondPhase.events[0].duplicate, true, "the Implement attempt is entered once");
-
-  const implementExit = await run(context, "exit", "--stage", "Implement", "--activity", "phase", "--feedback", "pending");
-  assert.deepEqual(kinds(implementExit), ["feedback.recorded", "activity.completed", "stage.completed"]);
-  assert.equal(implementExit.feedback.status, "pending");
-
-  const verifyEntry = await run(context, "enter", "--stage", "Verify", "--activity", "verification");
-  assert.equal(verifyEntry.pendingFeedback.canonicalStage, "Implement");
-  assert.equal(verifyEntry.pendingFeedback.attemptOrdinal, 1);
-  assert.ok(!verifyEntry.feedback, "entry only reports the deferred request; it does not answer it");
-
-  const answered = await run(
-    context,
-    "enter",
-    "--stage",
-    "Verify",
-    "--activity",
-    "verification",
-    "--feedback",
-    "some-friction",
-    "--note",
-    "Two phases needed a rerun.",
-  );
-  assert.equal(answered.feedback.status, "recorded", JSON.stringify(answered.feedback));
-  assert.equal(answered.feedback.attemptId, verifyEntry.pendingFeedback.attemptId);
-  assert.deepEqual(kinds(answered), [
-    "stage.entered",
-    "feedback.requested",
-    "feedback.recorded",
-    "activity.entered",
-  ]);
-
-  const validation = await validateLifecycleJournal(context.journalPath);
-  assert.equal(validation.valid, true, JSON.stringify(validation.errors));
-  const implementAttempt = validation.state.attempts.find(({ canonicalStage }) => canonicalStage === "Implement");
-  const coverage = validation.state.feedback.filter(({ attemptId }) => attemptId === implementAttempt.attemptId);
-  assert.deepEqual(coverage.map(({ status }) => status), ["pending", "requested", "recorded"]);
-
-  const records = (await readFile(context.feedbackPath, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
-  const answers = records.filter((record) => record.attemptId === implementAttempt.attemptId);
-  assert.deepEqual(answers.map(({ status }) => status), ["pending", "recorded"]);
-  assert.equal(answers[1].rating, "some-friction");
-  assert.equal(answers[1].note, "Two phases needed a rerun.");
-});
-
-test("feedback lands under the workstream's feedback folder and syncs with it", async (t) => {
-  const context = await fixture();
-  t.after(() => rm(context.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
-
-  await run(context, "enter", "--stage", "Scope", "--activity", "scope");
-  const exited = await run(context, "exit", "--stage", "Scope", "--activity", "scope", "--feedback", "some-friction", "--note", "The map was stale.");
-
-  assert.equal(exited.feedback.privateRef, `feedback/events.jsonl#${exited.feedback.privateRef.split("#")[1]}`);
-  const record = JSON.parse((await readFile(context.feedbackPath, "utf8")).trim());
-  assert.equal(record.rating, "some-friction");
-  assert.equal(record.note, "The map was stale.");
-  assert.equal(record.canonicalStage, "Scope");
-  assert.equal(record.context.governingSkill.name, "scope");
-
-  assert.equal(exited.sync.ok, true, JSON.stringify(exited.sync));
-  const files = await remoteFiles(context);
-  const prefix = `repositories/${IDENTITY.join("/")}/workstreams/${WORKSTREAM}`;
-  assert.ok(files.includes(`${prefix}/feedback/events.jsonl`), files.join("\n"));
-  assert.ok(files.includes(`${prefix}/lifecycle/events.jsonl`), files.join("\n"));
-
-  // The rating and the note stay private: only coverage status and a reference reach the journal.
-  const journal = await readFile(context.journalPath, "utf8");
-  assert.doesNotMatch(journal, /some-friction|The map was stale/);
 });
 
 test("a failing remote reports the failure without failing the boundary", async (t) => {
@@ -344,10 +312,10 @@ test("a failing remote reports the failure without failing the boundary", async 
   await run(context, "enter", "--stage", "Scope", "--activity", "scope");
   await rm(context.remotePath, { recursive: true, force: true });
 
-  const exited = await run(context, "exit", "--stage", "Scope", "--activity", "scope", "--feedback", "smooth");
+  const exited = await run(context, "exit", "--stage", "Scope", "--activity", "scope");
   assert.equal(exited.sync.ok, false);
   assert.ok(JSON.stringify(exited.sync).length > 0, "the sync failure is reported in the receipt");
-  assert.deepEqual(kinds(exited), ["feedback.requested", "feedback.recorded", "activity.completed", "stage.completed"]);
+  assert.deepEqual(kinds(exited), ["activity.completed", "stage.completed"]);
   assert.equal((await validateLifecycleJournal(context.journalPath)).valid, true);
 
   const report = JSON.parse(
@@ -371,7 +339,7 @@ test("host detection records executionRef only when a known session variable is 
   assert.equal(withoutHost.executionRef, undefined);
 
   context.env.PI_SESSION_ID = "pi-session-7";
-  const withHost = await run(context, "exit", "--stage", "Scope", "--activity", "scope", "--feedback", "skipped");
+  const withHost = await run(context, "exit", "--stage", "Scope", "--activity", "scope");
   assert.deepEqual(withHost.executionRef, { host: "pi", emittingSessionId: "pi-session-7" });
 
   const events = (await readFile(context.journalPath, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
@@ -403,7 +371,7 @@ test("the return subcommand wraps a correction episode end to end", async (t) =>
   t.after(() => rm(context.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
 
   await run(context, "enter", "--stage", "Scope", "--activity", "scope");
-  await run(context, "exit", "--stage", "Scope", "--activity", "scope", "--feedback", "smooth");
+  await run(context, "exit", "--stage", "Scope", "--activity", "scope");
   await run(context, "enter", "--stage", "Plan", "--activity", "planning");
 
   const opened = await run(
@@ -446,13 +414,13 @@ test("the return subcommand wraps a correction episode end to end", async (t) =>
   assert.equal(reopened.episodeId, opened.episodeId, "the episode ID is derived, so a rerun reuses it");
   assert.equal(reopened.events[0].duplicate, true);
 
-  await run(context, "exit", "--stage", "Plan", "--activity", "planning", "--feedback", "rough", "--terminal-reason", "superseded");
+  await run(context, "exit", "--stage", "Plan", "--activity", "planning", "--terminal-reason", "superseded");
   await run(context, "enter", "--stage", "Scope", "--activity", "scope");
   const ready = await run(context, "return", "--event", "owner-ready", "--stage", "Scope", "--activity", "scope");
   assert.deepEqual(kinds(ready), ["return.owner-ready"]);
   assert.equal(ready.episodeId, opened.episodeId, "the open episode is found without being named");
 
-  await run(context, "exit", "--stage", "Scope", "--activity", "scope", "--feedback", "smooth");
+  await run(context, "exit", "--stage", "Scope", "--activity", "scope");
   await run(context, "enter", "--stage", "Plan", "--activity", "planning");
   const resumed = await run(context, "return", "--event", "resumed", "--stage", "Plan", "--activity", "planning");
   assert.deepEqual(kinds(resumed), ["return.resumed"]);
@@ -482,13 +450,12 @@ test("a Close exit ends the workstream in one command", async (t) => {
         "--idempotency-key", "close-pass", "--verification-status", "passed"], { env: context.env });
     }
     const terminal = stage === "Close" ? ["--terminal-reason", "workstream-closed"] : [];
-    await run(context, "exit", "--stage", stage, "--activity", activity, "--feedback", "smooth", ...terminal);
+    await run(context, "exit", "--stage", stage, "--activity", activity, ...terminal);
   }
 
   const validation = await validateLifecycleJournal(context.journalPath);
   assert.equal(validation.valid, true, JSON.stringify(validation.errors));
   assert.equal(validation.state.closed, true);
-  assert.equal(validation.state.feedback.filter(({ status }) => status === "recorded").length, 5);
 });
 
 test("Close command requires explicit approved gap and retains the observation", async (t) => {
@@ -497,7 +464,7 @@ test("Close command requires explicit approved gap and retains the observation",
   await writeFile(join(c.workstreamDirectory, "close.md"), "# Approved gap evidence\n");
   for (const [stage, activity] of [["Scope", "scope"], ["Plan", "planning"], ["Implement", "phase"]]) {
     await run(c, "enter", "--stage", stage, "--activity", activity);
-    await run(c, "exit", "--stage", stage, "--activity", activity, "--feedback", "skipped");
+    await run(c, "exit", "--stage", stage, "--activity", activity);
   }
   await run(c, "enter", "--stage", "Verify", "--activity", "verification");
   const observed = await run(c, "correct", "--action", "observe", "--stage", "Verify", "--activity", "verification",
@@ -507,10 +474,9 @@ test("Close command requires explicit approved gap and retains the observation",
   await execFile(process.execPath, [journal, "verification-completed", "--workstream-id", WORKSTREAM,
     "--repository-root", c.repo, "--stage", "Verify", "--activity", "verification", "--source", "verify",
     "--idempotency-key", "close-pass", "--verification-status", "passed"], { env: c.env });
-  await run(c, "exit", "--stage", "Verify", "--activity", "verification", "--feedback", "skipped");
+  await run(c, "exit", "--stage", "Verify", "--activity", "verification");
   await run(c, "enter", "--stage", "Close", "--activity", "closeout");
   const accepted = await run(c, "accept", "--stage", "Close", "--activity", "closeout", "--artifact", "close.md");
-  assert.equal((await validateLifecycleJournal(c.journalPath)).state.feedback.filter(({ status }) => status === "skipped").length, 4);
   const flags = ["approve-audit-gap", "--stage", "Close", "--activity", "closeout", "--observation-id", observed.observationId,
     "--gap-name", "missing stage history", "--approved-by", "Owner", "--follow-up", "scope/next-workstream.md",
     "--close-artifact-event", accepted.events[0].eventId];
@@ -518,7 +484,7 @@ test("Close command requires explicit approved gap and retains the observation",
   assert.deepEqual(kinds(approved), ["close.audit-gap-approved"]);
   assert.equal((await run(c, ...flags)).events[0].duplicate, true);
   await assert.rejects(run(c, ...flags.map((flag) => flag === "Owner" ? "Other" : flag)), /rewrite/);
-  await run(c, "exit", "--stage", "Close", "--activity", "closeout", "--feedback", "skipped", "--terminal-reason", "workstream-closed");
+  await run(c, "exit", "--stage", "Close", "--activity", "closeout", "--terminal-reason", "workstream-closed");
   const state = (await validateLifecycleJournal(c.journalPath)).state;
   assert.equal(state.closed, true);
   assert.deepEqual(state.unresolvedObservations.map(({ observationId }) => observationId), [observed.observationId]);
@@ -535,7 +501,7 @@ test("one stage attempt takes a second activity, in Plan and in Verify", async (
   const research = await run(context, "enter", "--stage", "Scope", "--activity", "research");
   assert.deepEqual(kinds(research), ["stage.entered", "activity.completed", "activity.entered"]);
   assert.equal(research.events[0].duplicate, true, "the Scope attempt is entered once, whatever the activity");
-  await run(context, "exit", "--stage", "Scope", "--activity", "research", "--feedback", "smooth");
+  await run(context, "exit", "--stage", "Scope", "--activity", "research");
 
   // Plan: `design` opens the attempt and `planning` continues it, the sequence `design` and
   // `plan` both document. Its `source` differs between the two activities, so a second
@@ -545,10 +511,10 @@ test("one stage attempt takes a second activity, in Plan and in Verify", async (
   const planning = await run(context, "enter", "--stage", "Plan", "--activity", "planning");
   assert.deepEqual(kinds(planning), ["stage.entered", "activity.completed", "activity.entered"]);
   assert.equal(planning.events[0].duplicate, true, "the Plan attempt is entered once, whatever the activity");
-  await run(context, "exit", "--stage", "Plan", "--activity", "planning", "--feedback", "smooth");
+  await run(context, "exit", "--stage", "Plan", "--activity", "planning");
 
   await run(context, "enter", "--stage", "Implement", "--activity", "phase", "--label", "phase-1");
-  await run(context, "exit", "--stage", "Implement", "--activity", "phase", "--feedback", "pending");
+  await run(context, "exit", "--stage", "Implement", "--activity", "phase");
 
   // Verify: `verification` opens the attempt and `review` continues it. Here the two
   // activities share a `source`, so the duplicate is found and the failure was the
@@ -619,7 +585,7 @@ test("rerunning a subcommand from a different host session is still a duplicate"
   await writeFile(alignment, "# Alignment\n");
 
   // set -> absent, the direction that is not a workaround either.
-  const exit = ["exit", "--stage", "Scope", "--activity", "scope", "--feedback", "smooth"];
+  const exit = ["exit", "--stage", "Scope", "--activity", "scope"];
   await runAs("claude-session-a", ...exit);
   const exitedAgain = await runAs(null, ...exit);
   assert.ok(duplicates(exitedAgain).every(Boolean), `exit must be a duplicate with the variable unset: ${JSON.stringify(exitedAgain.events)}`);
@@ -646,7 +612,7 @@ async function evidence(context, path = "finding.md") {
 async function journeyToVerify(context) {
   for (const [stage, activity] of [["Scope", "scope"], ["Plan", "planning"], ["Implement", "phase"]]) {
     await run(context, "enter", "--stage", stage, "--activity", activity);
-    await run(context, "exit", "--stage", stage, "--activity", activity, "--feedback", "skipped");
+    await run(context, "exit", "--stage", stage, "--activity", activity);
   }
   return run(context, "enter", "--stage", "Verify", "--activity", "verification");
 }
@@ -672,7 +638,7 @@ test("intent-first correction resumes Verify with an immutable observation and s
 
   const ownerEvidence = await run(c, "accept", "--stage", "Implement", "--activity", "phase", "--artifact", "finding.md");
   await run(c, "correct", "--action", "ready", "--stage", "Implement", "--activity", "phase", "--episode-id", initial.episodeId);
-  await run(c, "exit", "--stage", "Implement", "--activity", "phase", "--feedback", "skipped");
+  await run(c, "exit", "--stage", "Implement", "--activity", "phase");
   const afterOwnerExit = await run(c, ...intent);
   assert.equal(afterOwnerExit.disposition, "canonical", "retry after owner exit retains the original route");
   assert.equal(afterOwnerExit.observationId, initial.observationId);
@@ -713,7 +679,7 @@ test("record-only provisional correction reconciles later truthful attempts, not
   assert.ok((await readFile(c.journalPath, "utf8")).startsWith(original));
   const ownerEvidence = await run(c, "accept", "--stage", "Implement", "--activity", "phase", "--artifact", "finding.md");
   await run(c, "correct", "--action", "ready", "--stage", "Implement", "--activity", "phase", "--episode-id", routed.episodeId);
-  await run(c, "exit", "--stage", "Implement", "--activity", "phase", "--feedback", "skipped");
+  await run(c, "exit", "--stage", "Implement", "--activity", "phase");
   await run(c, "correct", "--action", "assess", "--stage", "Verify", "--activity", "verification", "--episode-id", routed.episodeId,
     "--artifact", "finding.md", "--disposition", "resume", "--rerun-check", "review");
   const resumed = await run(c, "correct", "--action", "resume", "--stage", "Verify", "--activity", "verification", "--episode-id", routed.episodeId);
@@ -758,14 +724,14 @@ test("same-episode reroute resolves only with initial route and final owner's ac
   const initialEvidence = await run(c, "accept", "--stage", "Implement", "--activity", "phase", "--artifact", "finding.md");
   const reroute = await run(c, "return", "--event", "rerouted", "--stage", "Implement", "--activity", "phase",
     "--episode-id", initial.episodeId, "--owning-stage", "Plan", "--owning-activity", "planning", "--change-kind", "plan");
-  await run(c, "exit", "--stage", "Implement", "--activity", "phase", "--feedback", "skipped", "--terminal-reason", "abandoned");
+  await run(c, "exit", "--stage", "Implement", "--activity", "phase", "--terminal-reason", "abandoned");
   const plan = await run(c, "enter", "--stage", "Plan", "--activity", "planning");
   const planAttemptId = (await validateLifecycleJournal(c.journalPath)).state.currentAttemptId;
   const accepted = await run(c, "accept", "--stage", "Plan", "--activity", "planning", "--artifact", "finding.md");
   await run(c, "correct", "--action", "ready", "--stage", "Plan", "--activity", "planning", "--episode-id", initial.episodeId);
-  await run(c, "exit", "--stage", "Plan", "--activity", "planning", "--feedback", "skipped");
+  await run(c, "exit", "--stage", "Plan", "--activity", "planning");
   await run(c, "enter", "--stage", "Implement", "--activity", "phase");
-  await run(c, "exit", "--stage", "Implement", "--activity", "phase", "--feedback", "skipped");
+  await run(c, "exit", "--stage", "Implement", "--activity", "phase");
   await run(c, "correct", "--action", "assess", "--stage", "Verify", "--activity", "verification", "--episode-id", initial.episodeId,
     "--artifact", "finding.md", "--disposition", "resume", "--rerun-check", "review");
   const resumed = await run(c, "correct", "--action", "resume", "--stage", "Verify", "--activity", "verification", "--episode-id", initial.episodeId);
@@ -791,18 +757,18 @@ test("named next slice starts Plan without correction or invented acceptance", a
   await evidence(c, "scope.md"); await evidence(c, "design.md"); await evidence(c, "plan.md");
   await run(c, "enter", "--stage", "Scope", "--activity", "scope");
   const scope = await run(c, "accept", "--stage", "Scope", "--activity", "scope", "--artifact", "scope.md");
-  await run(c, "exit", "--stage", "Scope", "--activity", "scope", "--feedback", "skipped");
+  await run(c, "exit", "--stage", "Scope", "--activity", "scope");
   await run(c, "enter", "--stage", "Plan", "--activity", "design");
   const design = await run(c, "accept", "--stage", "Plan", "--activity", "design", "--artifact", "design.md");
   await run(c, "enter", "--stage", "Plan", "--activity", "planning");
   const plan = await run(c, "accept", "--stage", "Plan", "--activity", "planning", "--artifact", "plan.md");
-  await run(c, "exit", "--stage", "Plan", "--activity", "planning", "--feedback", "skipped");
+  await run(c, "exit", "--stage", "Plan", "--activity", "planning");
   await run(c, "enter", "--stage", "Implement", "--activity", "phase");
-  await run(c, "exit", "--stage", "Implement", "--activity", "phase", "--feedback", "skipped");
+  await run(c, "exit", "--stage", "Implement", "--activity", "phase");
   await run(c, "enter", "--stage", "Verify", "--activity", "verification");
   const journal = new URL("../skills/myflow/scripts/lifecycle-journal.mjs", import.meta.url).pathname;
   await execFile(process.execPath, [journal, "verification-completed", "--workstream-id", WORKSTREAM, "--repository-root", c.repo, "--stage", "Verify", "--activity", "verification", "--source", "verify", "--idempotency-key", "initial-pass", "--verification-status", "passed"], { env: c.env });
-  await run(c, "exit", "--stage", "Verify", "--activity", "verification", "--feedback", "skipped");
+  await run(c, "exit", "--stage", "Verify", "--activity", "verification");
   const next = await run(c, "slice", "--stage", "Plan", "--activity", "planning", "--slice", "rollout-east", "--artifact", "plan.md",
     "--planning-basis", plan.events[0].eventId, "--scope-basis", scope.events[0].eventId, "--design-basis", design.events[0].eventId);
   assert.equal(next.disposition, "canonical");
@@ -820,11 +786,14 @@ test("ended attempt rejects new accept, enter and exit without claiming a stage"
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await evidence(c);
   await run(c, "enter", "--stage", "Scope", "--activity", "scope");
-  await run(c, "exit", "--stage", "Scope", "--activity", "scope", "--feedback", "skipped");
+  await run(c, "exit", "--stage", "Scope", "--activity", "scope");
   const before = await readFile(c.journalPath, "utf8");
   await assert.rejects(run(c, "enter", "--stage", "Scope", "--activity", "scope"), /ended|terminal/);
   await assert.rejects(run(c, "accept", "--stage", "Scope", "--activity", "scope", "--artifact", "finding.md"), /ended|terminal/);
-  await assert.rejects(run(c, "exit", "--stage", "Scope", "--activity", "scope", "--feedback", "smooth"), /conflict|ended|terminal/);
+  await assert.rejects(run(c, "exit", "--stage", "Scope", "--activity", "scope", "--terminal-reason", "abandoned"),
+    /conflict|ended|terminal/);
+  assert.ok(duplicates(await run(c, "exit", "--stage", "Scope", "--activity", "scope")).every(Boolean),
+    "an identical exit retry is a duplicate");
   assert.equal(await readFile(c.journalPath, "utf8"), before);
 });
 
@@ -833,7 +802,7 @@ test("completed Scope revision and linked resolution have no fictional Plan visi
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await evidence(c);
   await run(c, "enter", "--stage", "Scope", "--activity", "scope");
-  await run(c, "exit", "--stage", "Scope", "--activity", "scope", "--feedback", "skipped");
+  await run(c, "exit", "--stage", "Scope", "--activity", "scope");
   const original = (await validateLifecycleJournal(c.journalPath)).state.attempts[0].attemptId;
   const revised = await run(c, "correct", "--action", "revise", "--stage", "Scope", "--activity", "scope", "--artifact", "finding.md",
     "--finding", "new research", "--owner", "scope owner");
@@ -867,7 +836,7 @@ test("nested child validates locally before parent resumes and closes child-firs
   assert.equal(child.disposition, "canonical");
   assert.equal(child.currentAttempt.canonicalStage, "Plan");
   await run(c, "correct", "--action", "ready", "--stage", "Plan", "--activity", "planning", "--episode-id", child.episodeId);
-  await run(c, "exit", "--stage", "Plan", "--activity", "planning", "--feedback", "skipped");
+  await run(c, "exit", "--stage", "Plan", "--activity", "planning");
   await run(c, "correct", "--action", "assess", "--stage", "Implement", "--activity", "phase", "--episode-id", child.episodeId,
     "--artifact", "child.md", "--disposition", "resume", "--rerun-check", "local test");
   await run(c, "correct", "--action", "resume", "--stage", "Implement", "--activity", "phase", "--episode-id", child.episodeId);
@@ -875,10 +844,7 @@ test("nested child validates locally before parent resumes and closes child-firs
   // Legacy episode events can still record local validation, but new guidance
   // does not make them a prerequisite for an ordinary stage transition.
   await run(c, "correct", "--action", "validate", "--stage", "Implement", "--activity", "phase", "--episode-id", child.episodeId, "--artifact", "child.md");
-  await run(c, "exit", "--stage", "Implement", "--activity", "phase", "--feedback", "skipped");
-  const feedback = (await readFile(c.feedbackPath, "utf8")).trim().split("\n").map(JSON.parse);
-  assert.equal(feedback.filter(({ canonicalStage }) => canonicalStage === "Implement").length, 2,
-    "each terminal Implement attempt has one private response");
+  await run(c, "exit", "--stage", "Implement", "--activity", "phase");
   await run(c, "correct", "--action", "assess", "--stage", "Verify", "--activity", "verification", "--episode-id", parent.episodeId,
     "--artifact", "finding.md", "--disposition", "resume", "--rerun-check", "full review");
   await run(c, "correct", "--action", "resume", "--stage", "Verify", "--activity", "verification", "--episode-id", parent.episodeId);
@@ -900,7 +866,7 @@ test("post-terminal finding routes independently of prior pending route", async 
   await evidence(c);
   const older = await run(c, "return", "--stage", "Verify", "--activity", "verification",
     "--owning-stage", "Plan", "--owning-activity", "planning", "--trigger-source", "verification-evidence", "--change-kind", "plan");
-  const terminal = await run(c, "exit", "--stage", "Verify", "--activity", "verification", "--feedback", "skipped", "--terminal-reason", "superseded");
+  const terminal = await run(c, "exit", "--stage", "Verify", "--activity", "verification", "--terminal-reason", "superseded");
   const routed = await run(c, "correct", "--action", "route", "--stage", "Verify", "--activity", "verification", "--artifact", "finding.md",
     "--finding", "separate implementation defect", "--owner", "implementer", "--owning-stage", "Implement", "--owning-activity", "phase",
     "--trigger-source", "developer-report", "--change-kind", "implementation");
@@ -914,7 +880,7 @@ test("post-terminal finding routes independently of prior pending route", async 
   assert.equal(state.attempts.find(({ attemptId }) => attemptId === routed.sourceAttempt.attemptId).status, "superseded");
 });
 
-test("assessed supersession ends the detecting attempt with one private feedback pulse", async (t) => {
+test("assessed supersession ends the detecting attempt and its retry is a duplicate", async (t) => {
   const c = await fixture({ remote: false });
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await journeyToVerify(c);
@@ -923,30 +889,26 @@ test("assessed supersession ends the detecting attempt with one private feedback
     "--artifact", "finding.md", "--finding", "changed implementation", "--owner", "implementer",
     "--owning-stage", "Implement", "--owning-activity", "phase", "--trigger-source", "verification-evidence", "--change-kind", "implementation");
   await run(c, "correct", "--action", "ready", "--stage", "Implement", "--activity", "phase", "--episode-id", routed.episodeId);
-  await run(c, "exit", "--stage", "Implement", "--activity", "phase", "--feedback", "skipped");
+  await run(c, "exit", "--stage", "Implement", "--activity", "phase");
   await run(c, "correct", "--action", "assess", "--stage", "Verify", "--activity", "verification", "--episode-id", routed.episodeId,
     "--artifact", "finding.md", "--disposition", "supersede", "--rerun-check", "full review");
   const disposition = ["correct", "--action", "supersede", "--stage", "Verify", "--activity", "verification",
-    "--episode-id", routed.episodeId, "--feedback", "rough", "--note", "The old basis changed."];
+    "--episode-id", routed.episodeId];
   const first = await run(c, ...disposition);
-  assert.equal(first.feedback.status, "recorded");
+  assert.ok(!("feedback" in first), "supersession records no feedback");
   assert.notEqual(first.currentAttempt.attemptId, routed.sourceAttempt.attemptId);
   const retry = await run(c, ...disposition);
-  assert.equal(retry.feedback.status, "already-final");
-  await assert.rejects(run(c, ...disposition.map((arg) => arg === "rough" ? "smooth" : arg)), /conflicting feedback|note/);
+  assert.ok(duplicates(retry).every(Boolean), JSON.stringify(retry.events));
   const state = (await validateLifecycleJournal(c.journalPath)).state;
   assert.equal(state.attempts.find(({ attemptId }) => attemptId === routed.sourceAttempt.attemptId).status, "superseded");
-  assert.deepEqual(state.feedback.filter(({ attemptId, status }) => attemptId === routed.sourceAttempt.attemptId && status === "recorded").map(({ status }) => status), ["recorded"]);
-  const privateRecords = (await readFile(c.feedbackPath, "utf8")).trim().split("\n").map(JSON.parse);
-  assert.equal(privateRecords.filter(({ attemptId }) => attemptId === routed.sourceAttempt.attemptId).length, 1);
-  assert.doesNotMatch(await readFile(c.journalPath, "utf8"), /The old basis changed/);
+  assert.doesNotMatch(await readFile(c.journalPath, "utf8"), /"kind":"feedback\./);
 });
 
 test("latest advanced Verify can route a post-terminal finding at the command boundary", async (t) => {
   const c = await fixture({ remote: false });
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await journeyToVerify(c); await evidence(c);
-  const exit = await run(c, "exit", "--stage", "Verify", "--activity", "verification", "--feedback", "skipped");
+  const exit = await run(c, "exit", "--stage", "Verify", "--activity", "verification");
   const prior = await readFile(c.journalPath, "utf8");
   const route = await run(c, "correct", "--action", "route", "--stage", "Verify", "--activity", "verification",
     "--finding", "late defect", "--owner", "implementer", "--artifact", "finding.md",
@@ -966,13 +928,13 @@ test("Verify to Plan command cannot assess or resume before corrective Implement
     "--owning-stage", "Plan", "--owning-activity", "planning", "--trigger-source", "verification-evidence", "--change-kind", "plan");
   assert.equal(route.disposition, "canonical");
   await run(c, "correct", "--action", "ready", "--stage", "Plan", "--activity", "planning", "--episode-id", route.episodeId);
-  await run(c, "exit", "--stage", "Plan", "--activity", "planning", "--feedback", "skipped");
+  await run(c, "exit", "--stage", "Plan", "--activity", "planning");
   const assess = ["correct", "--action", "assess", "--stage", "Verify", "--activity", "verification",
     "--episode-id", route.episodeId, "--artifact", "finding.md", "--disposition", "resume", "--rerun-check", "review"];
   await assert.rejects(run(c, ...assess), /downstream stages in order/);
   await run(c, "enter", "--stage", "Implement", "--activity", "phase");
   await assert.rejects(run(c, ...assess), /downstream stages in order|suspended detecting attempt/);
-  await run(c, "exit", "--stage", "Implement", "--activity", "phase", "--feedback", "skipped");
+  await run(c, "exit", "--stage", "Implement", "--activity", "phase");
   await run(c, ...assess);
   const resumed = await run(c, "correct", "--action", "resume", "--stage", "Verify", "--activity", "verification", "--episode-id", route.episodeId);
   assert.equal(resumed.currentAttempt.attemptId, route.sourceAttempt.attemptId);
@@ -982,7 +944,7 @@ test("same-stage Plan correction returns to design within the original attempt",
   const c = await fixture({ remote: false });
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await run(c, "enter", "--stage", "Scope", "--activity", "scope");
-  await run(c, "exit", "--stage", "Scope", "--activity", "scope", "--feedback", "skipped");
+  await run(c, "exit", "--stage", "Scope", "--activity", "scope");
   await run(c, "enter", "--stage", "Plan", "--activity", "design");
   await run(c, "enter", "--stage", "Plan", "--activity", "planning");
   await evidence(c);

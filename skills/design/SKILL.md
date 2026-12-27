@@ -45,10 +45,10 @@ Record this stage with `myflow stage`. Pass `--repository-root <git-root>` on ev
 
 - On entry: `enter --stage Plan --activity design --workstream <workstream-id> --repository-root <git-root>`. A resumed design activity in the same Plan attempt does not create another stage attempt.
 - When the developer accepts the design: `accept --artifact <path>`.
-- Design does not exit the Plan stage. Planning owns `exit` and the stage question; entering the planning activity completes the design activity.
+- Design does not exit the Plan stage. Planning owns `exit`; entering the planning activity completes the design activity.
 - When architecture changes, record the finding and affected evidence in the design artifact and manifest. Use `correct --action note` when available, then enter Plan/design with `--stage Plan --activity design`. For a finding detected in Verify, use `--owning-stage Plan --owning-activity design` in the note; Design is not a canonical stage. The complete Verify-to-Plan/design commands are in `../myflow/references/stage-boundary.md`. If the outcome changed, record why and enter Scope instead. A journal error does not prevent the return. Re-run downstream work affected by the change.
 
-Read `../myflow/references/stage-boundary.md` for the question wording and choices, the correction options, and what happens when a step fails. Keep earlier attempts and accepted artifacts as history.
+Read `../myflow/references/stage-boundary.md` for the correction options and what happens when a step fails. Keep earlier attempts and accepted artifacts as history.
 
 ## Record the decision when it qualifies
 

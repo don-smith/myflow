@@ -4,10 +4,10 @@ The stage artifacts decide what work is needed. The journal records what happene
 
 | Action | Command | Result |
 |---|---|---|
-| Start work in a stage | `enter` | Records a stage attempt and activity. A different open stage ends as `superseded` with pending feedback. Within Plan, `design` and `planning` share an attempt. |
+| Start work in a stage | `enter` | Records a stage attempt and activity. A different open stage ends as `superseded`. Within Plan, `design` and `planning` share an attempt. |
 | Revisit the stage just completed | `enter --new-attempt` | Starts a new attempt. The flag distinguishes a deliberate revisit from a retry of the prior entry. |
 | Accept evidence | `accept --artifact <workstream-relative path>` | Records the file path and digest. The stage artifact, not the journal event, holds the decision. |
-| Finish a stage | `exit --feedback <answer>` | Completes its open activity and attempt. Use `--terminal-reason superseded` for a correction when exiting explicitly. |
+| Finish a stage | `exit` | Completes its open activity and attempt. Use `--terminal-reason superseded` for a correction when exiting explicitly. |
 | Record a finding | `correct --action note --finding <text> --owner <name> --owning-stage <stage> --owning-activity <activity> --artifact <evidence path>` | Records the detecting attempt, intended owner, evidence path, and digest. For several findings in one file, add `--finding-selector <stable ID>` to each. It does not enter the owner stage. |
 
 ## Correct work without waiting for the journal
@@ -38,12 +38,6 @@ myflow journal validate --workstream-id traceable-corrections --repository-root 
 
 `--verification-status` takes `passed`, `failed`, or `blocked`, matching the report verdict; only `passed` marks the open Verify attempt as passing. `verification-completed` must carry `--stage Verify`. Record the actual result, and record a later Verify of changed work with a new key. `validate` writes nothing; it reports validity and the reduced state.
 
-## Stage feedback
+## Receipts and history
 
-Ask once per completed attempt, just before `exit`:
-
-> Before we leave {stage}, how did this stage go from your point of view?
-
-Offer `smooth`, `some-friction`, `rough`, and `skip`. Use the structured-question capability in [capabilities.md](capabilities.md), or plain text if unavailable. For `some-friction` or `rough`, accept one optional sentence. Pass `skip` as `--feedback skipped`. The rating and note stay in the workstream's `feedback/` folder, which syncs with the developer's artifact store. Only coverage status reaches the lifecycle journal. Feedback or sync failure never blocks stage work.
-
-When Implement ends without a live developer, use `--feedback pending` and continue to Verify. At Verify entry, ask the deferred Implement question once if interaction is available; otherwise leave it pending. The command records host and session when available. It derives idempotency keys, links events, and returns receipts; never invent keys or write JSONL by hand. The Verify report is authoritative even if the `verification-completed` write fails.
+Sync failure never blocks stage work. The command records host and session when available. It derives idempotency keys, links events, and returns receipts; never invent keys or write JSONL by hand. The Verify report is authoritative even if the `verification-completed` write fails. Older workstreams keep their `feedback/` folder and `feedback.*` journal events as history; nothing asks for or adds to them.

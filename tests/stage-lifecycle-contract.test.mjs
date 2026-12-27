@@ -63,17 +63,18 @@ test("correction guidance preserves owning stages and makes the artifact authori
   assert.doesNotMatch(close, /require a named audit gap/i);
 });
 
-test("stage feedback remains private and non-blocking", async () => {
-  const [reference, implement, verify] = await Promise.all([
-    read("skills/myflow/references/stage-boundary.md"), read(skillPaths.Implement), read(skillPaths.Verify),
+test("stage boundaries ask no feedback question", async () => {
+  const documents = await Promise.all([
+    read("skills/myflow/SKILL.md"),
+    read("skills/myflow/references/stage-boundary.md"),
+    read("skills/myflow/references/artifact-and-stage-boundary-contract.md"),
+    read("skills/myflow/templates/stage-context-checkpoint.md"),
+    ...Object.values(skillPaths).map(read),
   ]);
-  assert.match(reference, /Before we leave \{stage\}, how did this stage go from your point of view\?/);
-  for (const choice of ["smooth", "some-friction", "rough", "skip"]) assert.match(reference, new RegExp(choice));
-  assert.match(reference, /Ask once per completed attempt/i);
-  assert.match(reference, /Only coverage status reaches the lifecycle journal/i);
-  assert.match(reference, /Feedback or sync failure never blocks stage work/i);
-  assert.match(implement, /exit --feedback pending/);
-  assert.match(verify, /pending Implement feedback/i);
+  for (const document of documents) {
+    assert.doesNotMatch(document, /stage question|stage pulse|--feedback|how did this stage go/i);
+  }
+  assert.match(documents[1], /Sync failure never blocks stage work/i);
 });
 
 test("lifecycle core remains host-neutral and host detection stays isolated", async () => {

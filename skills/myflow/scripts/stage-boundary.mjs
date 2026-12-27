@@ -3,20 +3,18 @@
 /**
  * MyFlow stage-boundary command.
  *
- * One command records everything a stage does at its boundary: the lifecycle events,
- * the private stage feedback, and the artifact sync. Stage skills call it and supply
- * facts they already know — the workstream, the stage, the activity, the artifact, the
- * developer's answer. They never invent an idempotency key and never choose an event
- * order, because both are derived here.
+ * One command records everything a stage does at its boundary: the lifecycle events
+ * and the artifact sync. Stage skills call it and supply facts they already know — the
+ * workstream, the stage, the activity, the artifact. They never invent an idempotency
+ * key and never choose an event order, because both are derived here.
  *
  * Usage: every subcommand takes the same four flags, and each line below adds its own.
  *   myflow stage <enter|accept|exit|return|correct|slice>
  *                      --stage <S> --activity <a> --workstream <id> --repository-root <git-root>
  *
- *   enter  [--label <activity label>] [--feedback <answer> [--note <sentence>]]
+ *   enter  [--label <activity label>] [--new-attempt]
  *   accept --artifact <path>
- *   exit   --feedback <smooth|some-friction|rough|skipped|pending>
- *         [--note <sentence>] [--terminal-reason <reason>]
+ *   exit   [--terminal-reason <reason>]
  *   return [--event <opened|rerouted|owner-ready|resumed|closed>] ...
  *   correct --action <note|observe|route|revise|ready|assess|resume|supersede|validate|pass|close|resolve> ...
  *   slice --slice <name> --artifact <evidence> --planning-basis <accepted event ID>
@@ -30,7 +28,6 @@
  */
 
 import { realpathSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -48,15 +45,19 @@ import {
 import { assertRoute, reduceLifecycle } from "./lib/lifecycle-reducer.mjs";
 import { appendLifecycleEvent, artifactReference, readLifecycleJournal } from "./lib/lifecycle-store.mjs";
 import { resolveRepositoryContext } from "./lib/repository-context.mjs";
-import { SKILL_BY_STAGE, recordStageFeedback } from "./record-stage-feedback.mjs";
 
 export const STAGE_BOUNDARY_SCHEMA_VERSION = "myflow-stage-boundary/v1";
 
-/** The developer's four answers, plus the two coverage answers a skill may record without asking. */
-export const FEEDBACK_ANSWERS = Object.freeze(["smooth", "some-friction", "rough", "skipped", "pending"]);
-const RATINGS = Object.freeze(["smooth", "some-friction", "rough"]);
 const RETURN_EVENTS = Object.freeze(["opened", "rerouted", "owner-ready", "resumed", "closed"]);
-const HOST_CAPABILITIES = Object.freeze(["structured", "plain-text", "none"]);
+
+// The skill that governs each canonical stage.
+export const SKILL_BY_STAGE = Object.freeze({
+  Scope: "scope",
+  Plan: "plan",
+  Implement: "implement",
+  Verify: "verify",
+  Close: "close",
+});
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const KEY_LIMIT = 128;
@@ -165,28 +166,6 @@ async function completeOpenActivity(context, state) {
   return true;
 }
 
-/** The latest attempt whose feedback is still pending, with no later final answer. */
-function pendingFeedbackAttempt(state) {
-  const latest = new Map();
-  for (const entry of state.feedback) {
-    if (entry.status === "requested") continue;
-    latest.set(entry.attemptId, entry.status);
-  }
-  for (const [attemptId, status] of [...latest].reverse()) {
-    if (status !== "pending") continue;
-    const attempt = state.attempts.find((candidate) => candidate.attemptId === attemptId);
-    if (attempt) {
-      return {
-        attemptId,
-        attemptOrdinal: attempt.ordinal,
-        canonicalStage: attempt.canonicalStage,
-        owningActivity: attempt.openingActivity,
-      };
-    }
-  }
-  return undefined;
-}
-
 async function boundaryContext(options) {
   const workstreamId = options.workstreamId;
   if (!SAFE_ID.test(workstreamId ?? "")) throw usageError("--workstream must be a filesystem-safe workstream ID");
@@ -200,7 +179,6 @@ async function boundaryContext(options) {
     repositoryRoot,
     environment,
     invokedPath,
-    packageRoot: options.packageRoot,
     resolved,
     workstreamDirectory,
     journalPath: join(workstreamDirectory, "lifecycle", "events.jsonl"),
@@ -283,87 +261,6 @@ async function syncWorkstream(context) {
   }
 }
 
-/**
- * Record one attempt's feedback: the request when a question was shown, the private
- * rating and note, and the journal's coverage status. Failure is reported, never thrown:
- * the pulse must not block a stage transition.
- */
-async function recordFeedback(context, { attempt, answer, note, hostCapability }) {
-  if (!FEEDBACK_ANSWERS.includes(answer)) throw usageError(`--feedback must be one of ${FEEDBACK_ANSWERS.join(", ")}`);
-  if (hostCapability !== undefined && !HOST_CAPABILITIES.includes(hostCapability)) {
-    throw usageError(`--host-capability must be one of ${HOST_CAPABILITIES.join(", ")}`);
-  }
-  if (note !== undefined && !["some-friction", "rough"].includes(answer)) {
-    throw usageError("--note belongs to some-friction or rough feedback only");
-  }
-  const shown = answer !== "pending";
-  const status = answer === "pending" ? "pending" : answer === "skipped" ? "skipped" : "recorded";
-  const rating = RATINGS.includes(answer) ? answer : undefined;
-  // A deferred `pending` and the answer that later replaces it are two records of one
-  // attempt, so the coverage status is part of the action the keys are derived from.
-  const suffix = status === "pending" ? "-pending" : "";
-  const keyFields = {
-    workstreamId: context.workstreamId,
-    canonicalStage: attempt.canonicalStage,
-    attemptOrdinal: attempt.attemptOrdinal,
-    owningActivity: attempt.owningActivity,
-  };
-
-  const state = await loadState(context.journalPath);
-  const finalized = state.feedback.some(
-    (entry) => entry.attemptId === attempt.attemptId && ["recorded", "skipped"].includes(entry.status),
-  );
-  if (finalized) {
-    const saved = (await readFile(join(context.workstreamDirectory, "feedback", "events.jsonl"), "utf8"))
-      .trim().split("\n").map((line) => JSON.parse(line))
-      .find(({ attemptId, status: savedStatus }) => attemptId === attempt.attemptId && savedStatus !== "pending");
-    if (answer !== "pending" && (saved?.status !== status || saved?.rating !== rating ||
-        saved?.note !== note?.trim())) throw new Error("conflicting feedback retry for terminal attempt");
-    return { ok: true, status: "already-final", attemptId: attempt.attemptId };
-  }
-
-  try {
-    if (shown) {
-      await record(context, {
-        kind: "feedback.requested",
-        canonicalStage: attempt.canonicalStage,
-        owningActivity: attempt.owningActivity,
-        attemptOrdinal: attempt.attemptOrdinal,
-        action: "feedback-requested",
-        targetAttemptId: attempt.attemptId,
-      });
-    }
-    const receipt = await recordStageFeedback({
-      repositoryRoot: context.repositoryRoot,
-      workstreamRoot: context.resolved.workstreamRoot,
-      ...(context.packageRoot ? { packageRoot: context.packageRoot } : {}),
-      workstreamId: context.workstreamId,
-      attemptId: attempt.attemptId,
-      attemptOrdinal: attempt.attemptOrdinal,
-      canonicalStage: attempt.canonicalStage,
-      status,
-      ...(rating ? { rating } : {}),
-      ...(note ? { note } : {}),
-      hostCapability: hostCapability ?? (shown ? "plain-text" : "none"),
-      source: sourceSkill(attempt.canonicalStage, attempt.owningActivity),
-      idempotencyKey: stageBoundaryKey({ ...keyFields, action: `feedback${suffix}` }),
-    });
-    await record(context, {
-      kind: "feedback.recorded",
-      canonicalStage: attempt.canonicalStage,
-      owningActivity: attempt.owningActivity,
-      attemptOrdinal: attempt.attemptOrdinal,
-      action: `feedback-recorded${suffix}`,
-      targetAttemptId: attempt.attemptId,
-      feedbackStatus: receipt.status,
-      privateRef: receipt.privateRef,
-    });
-    return { ok: true, status: receipt.status, attemptId: attempt.attemptId, privateRef: receipt.privateRef };
-  } catch (error) {
-    return { ok: false, status: "failed", attemptId: attempt.attemptId, error: error.message };
-  }
-}
-
 async function enter(context, options) {
   const { canonicalStage, owningActivity } = options;
   assertStageAndActivity(canonicalStage, owningActivity);
@@ -396,13 +293,10 @@ async function enter(context, options) {
     throw new Error(`${canonicalStage} attempt has ended; pass --new-attempt to start another`);
   }
   // A change of owner must never wait for journal routing machinery. Finish the
-  // interrupted attempt truthfully, including pending feedback, then record the new
-  // stage. The old attempt and its accepted artifacts remain immutable.
+  // interrupted attempt truthfully, then record the new stage. The old attempt and
+  // its accepted artifacts remain immutable.
   const interrupted = state.attempts.find(({ attemptId }) => attemptId === state.currentAttemptId);
   if (interrupted && interrupted.canonicalStage !== canonicalStage) {
-    await recordFeedback(context, { attempt: { attemptId: interrupted.attemptId,
-      attemptOrdinal: interrupted.ordinal, canonicalStage: interrupted.canonicalStage,
-      owningActivity: interrupted.openingActivity }, answer: "pending" });
     await completeOpenActivity(context, state);
     await record(context, { kind: "stage.completed", canonicalStage: interrupted.canonicalStage,
       owningActivity: interrupted.openingActivity, attemptOrdinal: interrupted.ordinal,
@@ -421,21 +315,6 @@ async function enter(context, options) {
   if (!recordedEntry || recordedEntry.idempotencyKey === stageKey) {
     await record(context, { kind: "stage.entered", canonicalStage,
       owningActivity: openAttempt ? openAttempt.openingActivity : owningActivity, action: "stage-entered" });
-  }
-
-  state = await loadState(context.journalPath);
-  const deferred = pendingFeedbackAttempt(state);
-  const askable =
-    deferred && deferred.canonicalStage === "Implement" && canonicalStage === "Verify" ? deferred : undefined;
-  let feedback;
-  if (options.feedback !== undefined) {
-    if (!askable) throw usageError("--feedback on enter answers a deferred request; none is pending here");
-    feedback = await recordFeedback(context, {
-      attempt: askable,
-      answer: options.feedback,
-      note: options.note,
-      hostCapability: options.hostCapability,
-    });
   }
 
   state = await loadState(context.journalPath);
@@ -463,11 +342,7 @@ async function enter(context, options) {
     attemptOrdinal,
   });
 
-  return {
-    ...(askable && !feedback ? { pendingFeedback: askable } : {}),
-    ...(feedback ? { feedback } : {}),
-    sync: await syncWorkstream(context),
-  };
+  return { sync: await syncWorkstream(context) };
 }
 
 async function accept(context, options) {
@@ -500,7 +375,6 @@ async function accept(context, options) {
 async function exit(context, options) {
   const { canonicalStage, owningActivity } = options;
   assertStageAndActivity(canonicalStage, owningActivity);
-  if (options.feedback === undefined) throw usageError(`exit requires --feedback <${FEEDBACK_ANSWERS.join("|")}>`);
   const terminalReason = options.terminalReason ?? "advanced";
   if (!TERMINAL_REASONS.includes(terminalReason)) {
     throw usageError(`--terminal-reason must be one of ${TERMINAL_REASONS.join(", ")}`);
@@ -511,28 +385,9 @@ async function exit(context, options) {
   if (!attempt || (!state.currentAttemptId && state.lastTerminalAttemptId !== attempt.attemptId)) {
     throw new Error(`${canonicalStage} attempt has ended; no terminal retry is available`);
   }
-  if (!state.currentAttemptId) {
-    if (attempt.terminalReason !== terminalReason) throw new Error("conflicting terminal retry: reason changed");
-    const previous = state.feedback.find(({ attemptId, status }) => attemptId === attempt.attemptId && status !== "requested");
-    const requestedStatus = options.feedback === "pending" ? "pending" : options.feedback === "skipped" ? "skipped" : "recorded";
-    if (previous?.status !== requestedStatus) throw new Error("conflicting terminal retry: feedback changed");
-    const privateRecords = JSON.parse(`[${(await readFile(join(context.workstreamDirectory, "feedback", "events.jsonl"), "utf8")).trim().split("\n").join(",")}]`);
-    const saved = privateRecords.find(({ attemptId, status }) => attemptId === attempt.attemptId && status === requestedStatus);
-    if (!saved || saved.rating !== (RATINGS.includes(options.feedback) ? options.feedback : undefined) ||
-        saved.note !== options.note?.trim()) throw new Error("conflicting terminal retry: feedback changed");
+  if (!state.currentAttemptId && attempt.terminalReason !== terminalReason) {
+    throw new Error("conflicting terminal retry: reason changed");
   }
-
-  const feedback = await recordFeedback(context, {
-    attempt: {
-      attemptId: attempt.attemptId,
-      attemptOrdinal: attempt.ordinal,
-      canonicalStage,
-      owningActivity,
-    },
-    answer: options.feedback,
-    note: options.note,
-    hostCapability: options.hostCapability,
-  });
 
   await completeOpenActivity(context, await loadState(context.journalPath));
   await record(context, {
@@ -552,7 +407,7 @@ async function exit(context, options) {
       attemptOrdinal: attempt.ordinal,
     });
   }
-  return { feedback, sync: await syncWorkstream(context) };
+  return { sync: await syncWorkstream(context) };
 }
 
 function activeEpisodeId(state) {
@@ -875,17 +730,9 @@ async function correct(context, options) {
   } else if (["resume", "supersede"].includes(action)) {
     const sameStage = episode.owner.stage === episode.detectingStage && !episode.suspendedAt;
     if (sameStage && action === "supersede") throw new Error("same-stage correction requires a suspended attempt to supersede");
-    if (action === "supersede" && options.feedback !== undefined && !FEEDBACK_ANSWERS.includes(options.feedback)) {
-      throw usageError(`--feedback must be one of ${FEEDBACK_ANSWERS.join(", ")}`);
-    }
     if (!sameStage) await semanticRecord(context, { kind: `attempt.${action === "resume" ? "resumed" : "superseded"}`,
       canonicalStage: source.canonicalStage, owningActivity: episode.detectingActivity,
       episodeId: identity }, "disposition", identity);
-    const feedback = action === "supersede" ? await recordFeedback(context, {
-      attempt: { attemptId: source.attemptId, attemptOrdinal: source.ordinal,
-        canonicalStage: source.canonicalStage, owningActivity: episode.detectingActivity },
-      answer: options.feedback ?? "pending", note: options.note, hostCapability: options.hostCapability,
-    }) : undefined;
     if (sameStage) {
       if (episode.assessment?.disposition !== "resume") throw new Error("same-stage return requires a digested resume assessment");
       const current = await loadState(context.journalPath);
@@ -902,8 +749,7 @@ async function correct(context, options) {
     }
     await semanticRecord(context, { kind: "return.resumed", canonicalStage: source.canonicalStage,
       owningActivity: episode.detectingActivity, episodeId: identity }, "return-resumed", identity);
-    return { episodeId: identity, ...(feedback ? { feedback } : {}),
-      ...await finishSemantic(context, observation, "canonical") };
+    return { episodeId: identity, ...await finishSemantic(context, observation, "canonical") };
   } else if (action === "validate") {
     if (!options.artifactPath) throw usageError("validate requires --artifact");
     await semanticRecord(context, { kind: "correction.validated", canonicalStage, owningActivity,
@@ -963,7 +809,7 @@ const COMMANDS = { enter, accept, exit, return: returnEvent, correct, slice, "ap
  * Run one stage-boundary command.
  *
  * @returns {Promise<object>} the JSON receipt: the derived keys, every event appended,
- *   whether each was a duplicate, the feedback result, and the sync result
+ *   whether each was a duplicate, and the sync result
  */
 export async function runStageBoundary(options) {
   const run = COMMANDS[options.command];
@@ -993,9 +839,6 @@ const VALUE_FLAGS = new Map([
   ["--activity", "owningActivity"],
   ["--artifact", "artifactPath"],
   ["--label", "label"],
-  ["--feedback", "feedback"],
-  ["--note", "note"],
-  ["--host-capability", "hostCapability"],
   ["--terminal-reason", "terminalReason"],
   ["--event", "returnEvent"],
   ["--episode-id", "episodeId"],
@@ -1023,9 +866,9 @@ const VALUE_FLAGS = new Map([
 ]);
 
 const usage = `usage: myflow stage <enter|accept|exit|return|correct|slice|approve-audit-gap> --workstream <id> --stage <stage> --activity <activity> --repository-root <git-root> [options]
-  enter  [--label <activity label>] [--new-attempt] [--feedback <answer> [--note <sentence>]]
+  enter  [--label <activity label>] [--new-attempt]
   accept --artifact <repository-relative path>
-  exit   --feedback <${FEEDBACK_ANSWERS.join("|")}> [--note <sentence>] [--terminal-reason <${TERMINAL_REASONS.join("|")}>]
+  exit   [--terminal-reason <${TERMINAL_REASONS.join("|")}>]
   return [--event <${RETURN_EVENTS.join("|")}>] [--owning-stage <stage> --owning-activity <activity>]
          [--trigger-source <source>] [--change-kind <kind>] [--evidence-ref <ref>]... [--episode-id <id>]
   correct --action <note|observe|route|revise|ready|assess|resume|supersede|validate|pass|close|resolve>

@@ -66,7 +66,6 @@ function run(scriptPath, args, cwd) {
 test("the scan finds the scripts that skills run through links", () => {
   const names = scripts.map((script) => `${script.skill}/${script.name}`);
   assert.ok(names.includes("myflow/stage-boundary.mjs"), names.join(", "));
-  assert.ok(names.includes("myflow/record-stage-feedback.mjs"), names.join(", "));
   assert.ok(linkedSkills.size >= 2, "at least one skill is linked beside myflow");
 });
 

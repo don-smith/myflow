@@ -606,13 +606,14 @@ test("lifecycle CLI exposes validation and every semantic mutation without accep
     "return-closed",
     "verification-completed",
     "workstream-closed",
-    "feedback-requested",
-    "feedback-recorded",
   ]) {
     assert.match(cliSource, new RegExp(`\\"${command}\\"`));
   }
   assert.match(cliSource, /--owning-activity/);
-  assert.match(cliSource, /--attempt-id/);
+  // Nothing writes stage feedback any more; old feedback events stay readable through validate.
+  for (const removed of ["feedback-requested", "feedback-recorded", "--feedback-status", "--private-ref", "--attempt-id"]) {
+    assert.doesNotMatch(cliSource, new RegExp(removed));
+  }
   assert.doesNotMatch(cliSource, /--event-json/);
 
   const common = [

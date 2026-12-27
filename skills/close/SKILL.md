@@ -19,14 +19,14 @@ Close consumes Verify evidence; it does not repeat validation or force ceremonia
 
 ## Stage boundary
 
-Record this stage with `myflow stage`. Pass `--repository-root <git-root>` on every subcommand — the same `<git-root>` resolved in step 1 — because the command otherwise records against its working directory, which may not be the target repository. It derives every idempotency key, writes the private stage feedback, and syncs the workstream; never write lifecycle JSONL directly.
+Record this stage with `myflow stage`. Pass `--repository-root <git-root>` on every subcommand — the same `<git-root>` resolved in step 1 — because the command otherwise records against its working directory, which may not be the target repository. It derives every idempotency key and syncs the workstream; never write lifecycle JSONL directly.
 
 - After the passing Verify handoff: `enter --stage Close --activity closeout --workstream <workstream-id> --repository-root <git-root>`.
 - When the closeout summary is accepted: `accept --artifact <path>`. Report unresolved audit entries in the summary without treating them as permission checks.
-- To end the workstream: ask the stage question, then `exit --feedback <answer> --terminal-reason workstream-closed`. That one call records the private stage pulse, `activity-completed`, `stage-completed`, and `workstream-closed` in order. Feedback failure blocks none of them.
+- To end the workstream: `exit --terminal-reason workstream-closed`. That one call records `activity-completed`, `stage-completed`, and `workstream-closed` in order.
 - If Close discovers a defect or changed basis, record the finding, enter its owning stage, and run a fresh Verify before returning to Close. Do not close on unverified work.
 
-Record a real wait with `stage-blocked` and `stage-unblocked` through `myflow journal`. Read `../myflow/references/stage-boundary.md` for the question wording and choices and what happens when a step fails. Preserve every earlier attempt and accepted artifact as history.
+Record a real wait with `stage-blocked` and `stage-unblocked` through `myflow journal`. Read `../myflow/references/stage-boundary.md` for what happens when a step fails. Preserve every earlier attempt and accepted artifact as history.
 
 ## Determine proportionate actions
 

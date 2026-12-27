@@ -62,14 +62,14 @@ If Plan discovers that a supposedly lightweight change needs a new seam, public 
 
 ## Stage boundary
 
-Record this stage with `myflow stage`. Pass `--repository-root <git-root>` on every subcommand — the same `<git-root>` resolved in step 1 — because the command otherwise records against its working directory, which may not be the target repository. It derives every idempotency key, writes the private stage feedback, and syncs the workstream; never write lifecycle JSONL directly.
+Record this stage with `myflow stage`. Pass `--repository-root <git-root>` on every subcommand — the same `<git-root>` resolved in step 1 — because the command otherwise records against its working directory, which may not be the target repository. It derives every idempotency key and syncs the workstream; never write lifecycle JSONL directly.
 
 - Before planning work: `enter --stage Plan --activity planning --workstream <workstream-id> --repository-root <git-root>`. This opens the Plan attempt when design did not, and completes an open design activity.
 - When the developer accepts the ready plan: `accept --artifact <path>`.
-- Before leaving Plan: ask the stage question, then `exit --feedback <answer>`.
+- Before leaving Plan: `exit`.
 - When planning finds a changed outcome or architecture, record the finding and affected evidence in the plan and workstream manifest. Use `correct --action note` when the journal is available, then `enter` the owning stage. After passing Verify, a planned next slice enters Plan again and accepts its detailed plan before Implement. Use `--new-attempt` when the preceding completed attempt was also Plan. Never treat a journal error as a reason to skip needed work.
 
-Read `../myflow/references/stage-boundary.md` for the question wording and choices, the correction options, and what happens when a step fails. Preserve all earlier attempts and accepted artifacts as history.
+Read `../myflow/references/stage-boundary.md` for the correction options and what happens when a step fails. Preserve all earlier attempts and accepted artifacts as history.
 
 ## Review and correction
 

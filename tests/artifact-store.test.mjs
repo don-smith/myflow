@@ -16,7 +16,6 @@ import {
   status,
   sync,
 } from "../skills/myflow/scripts/lib/artifact-store.mjs";
-import { recordStageFeedback } from "../skills/myflow/scripts/record-stage-feedback.mjs";
 
 const execFile = promisify(execFileCallback);
 const cli = new URL("../skills/myflow/scripts/cli.mjs", import.meta.url).pathname;
@@ -538,34 +537,6 @@ test("without configuration, scripts inside the repository resolve checkout and 
   assert.equal(global.storeMode, "home");
   assert.equal(global.storeFallback, false);
   assert.equal(global.workstreamRoot, context.workstreams);
-});
-
-test("stage feedback is written under the workstream feedback folder in both modes", async () => {
-  const context = await fixture({ remote: false });
-  const feedback = (overrides = {}) => recordStageFeedback({
-    repositoryRoot: context.repo,
-    env: context.env,
-    workstreamId: "alpha",
-    attemptId: "attempt_1",
-    attemptOrdinal: 1,
-    canonicalStage: "Scope",
-    status: "recorded",
-    rating: "smooth",
-    hostCapability: "structured",
-    source: "scope",
-    idempotencyKey: "feedback-1",
-    ...overrides,
-  });
-
-  await init({ cwd: context.repo, env: context.env, location: "home", remote: null });
-  const home = await feedback();
-  assert.equal(home.path, join(context.workstreams, "alpha", "feedback", "events.jsonl"));
-  assert.match(home.privateRef, /^feedback\/events\.jsonl#feedback_/);
-
-  await init({ cwd: context.repo, env: context.env, location: "checkout" });
-  const checkout = await feedback();
-  assert.equal(checkout.path, join(context.repo, ".myflow", "workstreams", "alpha", "feedback", "events.jsonl"));
-  assert.match(checkout.privateRef, /^feedback\/events\.jsonl#feedback_/);
 });
 
 test("an unwritable home falls back to checkout with storeFallback", { skip: process.getuid?.() === 0 }, async () => {

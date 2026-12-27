@@ -30,14 +30,14 @@ Take that fresh context the way `../myflow/references/capabilities.md` describes
 
 ## Stage boundary
 
-Record this stage with `myflow stage`. Pass `--repository-root <git-root>` on every subcommand — the same `<git-root>` resolved in step 1 — because the command otherwise records against its working directory, which may not be the target repository. It derives every idempotency key, writes the private stage feedback, and syncs the workstream; never write lifecycle JSONL directly.
+Record this stage with `myflow stage`. Pass `--repository-root <git-root>` on every subcommand — the same `<git-root>` resolved in step 1 — because the command otherwise records against its working directory, which may not be the target repository. It derives every idempotency key and syncs the workstream; never write lifecycle JSONL directly.
 
 - On entry and at the start of every phase: `enter --stage Implement --activity phase --workstream <workstream-id> --repository-root <git-root> --label <phase>`. The first call opens the attempt; each later call completes the previous phase's activity and opens the next.
 - For an accepted checkpoint artifact: `accept --artifact <path>`.
-- After the last phase: `exit --feedback pending`. Implement runs without live developer interaction, so it shows no question and records coverage as pending; Verify asks it once at entry. When live interaction is already available, pass the developer's answer instead.
+- After the last phase: `exit`.
 - When a correction changes earlier work, record the finding, owner, affected evidence, and checks to rerun in the checkpoint and manifest. Use `correct --action note` when available, then enter the owning stage. Continue legitimate work if journal recording fails; retain the error for repair. A passing earlier Verify does not cover later changes.
 
-Read `../myflow/references/stage-boundary.md` for the deferral rule, the question wording and choices, and what happens when a step fails: feedback failure never blocks the stage transition or entry to Verify. Preserve completed attempts, phase commits, and accepted artifacts as history.
+Read `../myflow/references/stage-boundary.md` for what happens when a step fails. Preserve completed attempts, phase commits, and accepted artifacts as history.
 
 ## Enter Verify automatically
 

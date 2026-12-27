@@ -127,14 +127,14 @@ The alignment artifact must include: intent, desired outcome, non-goals, accepta
 
 ## Stage boundary
 
-Record this stage with `myflow stage`. Pass `--repository-root <git-root>` on every subcommand — the same `<git-root>` resolved in step 1 — because the command otherwise records against its working directory, which may not be the target repository. It derives every idempotency key, writes the private stage feedback, and syncs the workstream; never write lifecycle JSONL directly.
+Record this stage with `myflow stage`. Pass `--repository-root <git-root>` on every subcommand — the same `<git-root>` resolved in step 1 — because the command otherwise records against its working directory, which may not be the target repository. It derives every idempotency key and syncs the workstream; never write lifecycle JSONL directly.
 
 - After creating `workstream.md`: `enter --stage Scope --activity scope --workstream <workstream-id> --repository-root <git-root>`. The first entry creates the workstream. Enter a selected research or prototype interval with the same full command and `--activity research` or `--activity prototype` in place of `--activity scope`; it completes the open activity and reuses the open Scope attempt.
 - When the developer accepts the alignment artifact: `accept --artifact <path>`.
-- Before leaving Scope: ask the stage question, then `exit --feedback <answer>`.
+- Before leaving Scope: `exit`.
 - When changed evidence returns work to Scope, record the finding and affected criteria in the alignment artifact and manifest. Use `correct --action note` when available, then `enter --stage Scope --activity scope --workstream <workstream-id> --repository-root <git-root>`. Use `--new-attempt` if Scope was the last completed stage. Update the outcome and re-run the affected downstream work. Do not wait for a journal episode or invent a Plan visit.
 
-Read `../myflow/references/stage-boundary.md` for the question wording and choices, the correction options, and what happens when a step fails. Preserve earlier attempts and accepted artifacts as history.
+Read `../myflow/references/stage-boundary.md` for the correction options and what happens when a step fails. Preserve earlier attempts and accepted artifacts as history.
 
 ## 7. Present the handoff
 

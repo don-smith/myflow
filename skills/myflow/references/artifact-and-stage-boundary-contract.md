@@ -28,7 +28,7 @@ Skills reach MyFlow's shared scripts only through the `myflow` command on the PA
 
 The MyFlow repository is the source. A Cloudless skill set is a release of it, and tests stay in the repository. In a clean clone, `myflow release --to <skill set folder>` copies the tracked files under `skills/`, except tests, and writes `release.json` into the `myflow` skill folder: the schema `myflow-release/v1`, the `version`, the `commit`, `releasedAt`, and a SHA-256 digest of every released file. `myflow intake --from <skill set folder>` brings edits made in the skill set back into a clone for review, with a three-way merge against the release commit. It never commits. `myflow skillset status` lists those edits. A release refuses while the skill set holds edits that intake has not brought in.
 
-MyFlow's version comes from `release.json` when it is present, and reports any file edited since that release. Otherwise it comes from the clone's `package.json` and Git commit, and otherwise it is unknown. `myflow version`, `myflow doctor` and the stage feedback record report the same version. A skill set publishes no artifact location: artifact storage stays each person's configuration.
+MyFlow's version comes from `release.json` when it is present, and reports any file edited since that release. Otherwise it comes from the clone's `package.json` and Git commit, and otherwise it is unknown. `myflow version` and `myflow doctor` report the same version. A skill set publishes no artifact location: artifact storage stays each person's configuration.
 
 ## Principles
 
@@ -49,7 +49,7 @@ MyFlow separates repository-level knowledge from workstream evidence. A **workst
 | Observation state and reports | Preferred personal global repository target: `<MYFLOW_HOME>/repositories/<identity>/observations/<workstream-id>/` | Private third-party evidence and curated flow reports; never written to the target worktree |
 | Workstream manifest | `<workstream-root>/<workstream-id>/workstream.md` | Current work and next action, including journal failures |
 | Lifecycle journal | `<workstream-root>/<workstream-id>/lifecycle/events.jsonl` | Append-only history of recorded facts, including older correction episodes |
-| Stage feedback | `<workstream-root>/<workstream-id>/feedback/events.jsonl` | Private stage ratings and notes; synced with the workstream, never written to the journal |
+| Stage feedback (historical) | `<workstream-root>/<workstream-id>/feedback/events.jsonl` | Private stage ratings and notes from older workstreams; synced with the workstream, never written again |
 | Scope alignment | `<workstream-root>/<workstream-id>/scope/` | Workstream record |
 | Specialist research | `<workstream-root>/<workstream-id>/research/` | Supporting evidence, when used |
 | Standalone design | `<workstream-root>/<workstream-id>/design/` | Architectural decisions and slices, when needed |
@@ -123,23 +123,23 @@ on top of those four.
 |---|---|---|
 | `enter` | `--new-attempt` for a consecutive same-stage revisit | `stage-entered` and `activity-entered`. The first entry creates the workstream at Scope. A change of stage supersedes the open attempt; a same-stage activity switch reuses it. Syncs. |
 | `accept` | `--artifact <workstream-relative path>` | `artifact-accepted`, with the artifact's digest. |
-| `exit` | `--feedback <smooth\|some-friction\|rough\|skipped\|pending>` | the feedback request when it was shown, the private feedback record, `feedback-recorded`, `activity-completed`, and `stage-completed`. `--terminal-reason` selects `advanced` (the default), `superseded`, `abandoned`, or `workstream-closed`. Syncs. |
+| `exit` | none | `activity-completed` and `stage-completed`. `--terminal-reason` selects `advanced` (the default), `superseded`, `abandoned`, or `workstream-closed`. Syncs. |
 | `correct --action note` | `--finding`, `--owner`, `--owning-stage`, `--owning-activity`, `--artifact` | Digested finding without a stage move or unresolved obligation. Follow with `enter` at the owner stage. |
 | Legacy `return`, other `correct` actions, `slice`, and `approve-audit-gap` | historical action-specific fields | Remain available for old workstreams; new work does not need their state machines. |
 
 The command derives every idempotency key from the workstream, the canonical stage, the stage
 attempt, the owning activity, and the action. A skill never invents a key and never appends to
 `lifecycle/events.jsonl` by hand. Rerunning a subcommand is a duplicate, not a second record.
-Each run prints one JSON receipt naming every event, whether it was new, the feedback result,
-and the sync result.
+Each run prints one JSON receipt naming every event, whether it was new, and the sync result.
 
 `myflow journal` remains the low-level interface for the events the boundary command does
 not own: `stage-blocked`, `stage-unblocked`, and `verification-completed`.
 
-The stage question, the private feedback record, Implement's deferred question, and the rule that
-both the question and the sync are non-blocking are stated once in
-`skills/myflow/references/stage-boundary.md`. The command records the host and the session
-identifier when the environment names them, and nothing at all when it does not.
+Stage boundaries ask the developer nothing. The rule that the sync is non-blocking is stated once in
+`skills/myflow/references/stage-boundary.md`. Journals that already hold `feedback.requested` and
+`feedback.recorded` events still validate and replay; no command writes them any more. The command
+records the host and the session identifier when the environment names them, and nothing at all
+when it does not.
 
 ### Existing artifacts and retention
 

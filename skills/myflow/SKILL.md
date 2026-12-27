@@ -94,15 +94,13 @@ Leave the workstream in a clean, understandable, low-debt state. Close begins on
 
 **Artifacts:** repository-specific closeout updates and a resumable closeout summary when decisions, manual evidence, or follow-ups need to persist.
 
-## Lifecycle and stage pulse
+## Lifecycle
 
-For durable workstreams, `myflow stage` records stage entry, accepted artifacts, stage exit, and optional findings. The command derives idempotency keys, writes the private stage pulse, and syncs the workstream. Never write journal JSONL or invent keys. Stage artifacts govern decisions; the journal records history, not permission to do work. `myflow journal` records blocks and verification results when available. See `references/stage-boundary.md` for commands and recovery guidance.
+For durable workstreams, `myflow stage` records stage entry, accepted artifacts, stage exit, and optional findings. The command derives idempotency keys and syncs the workstream. Never write journal JSONL or invent keys. Stage artifacts govern decisions; the journal records history, not permission to do work. `myflow journal` records blocks and verification results when available. See `references/stage-boundary.md` for commands and recovery guidance.
 
 Corrections return to their owner: changed outcomes to Scope, architecture to Plan/design, plans to Plan/planning, and implementation defects to Implement. Record the finding and evidence in the workstream artifact, then enter the owning stage as often as needed. The command ends a different open attempt as superseded; use `--new-attempt` to revisit the stage just completed. Preserve earlier artifacts and attempts. Re-run affected downstream work and fresh Verify before Close. Check the passing review evidence there. A journal error is visible audit debt, never permission to stop legitimate work; do not claim a missing event exists. Historical correction episodes remain readable but are not required for new work.
 
-Each eligible completed attempt gets one private stage pulse, asked once, immediately before `exit`. `references/stage-boundary.md` holds the exact question, its four choices, the Implement deferral, and the failure rules; `references/capabilities.md` says how to ask it. Ratings and optional notes stay in the workstream's `feedback/` folder; the lifecycle journal receives only coverage status and a private reference. The pulse is non-blocking. If Implement has no live developer interaction, record it as pending. Pending Implement feedback is requested once at Verify entry.
-
-The shared `templates/stage-context-checkpoint.md` in this skill folder defines what every stage keeps in its checkpoint, including the lifecycle receipt and the feedback coverage.
+The shared `templates/stage-context-checkpoint.md` in this skill folder defines what every stage keeps in its checkpoint, including the lifecycle receipt.
 
 ## Cross-cutting skills
 
@@ -149,16 +147,6 @@ Stage artifacts are the primary handoff mechanism. Each should make the current 
 - rehydration information
 
 Use a fresh session at a natural stage boundary. Use `handoff` only for an exceptional interruption inside a stage or slice: its write mode records the pause and its resume mode recovers it. The handoff should point to the authoritative stage artifact rather than duplicate it.
-
-## Continuous improvement
-
-MyFlow improves through one loop:
-
-```text
-stage feedback → evaluation → workflow improvement
-```
-
-Each completed stage attempt offers one private pulse. The ratings and notes stay in the workstream's `feedback/` folder, and only coverage status reaches the lifecycle journal.
 
 ## Quick reference
 
