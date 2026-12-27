@@ -135,7 +135,7 @@ Each run prints one JSON receipt naming every event, whether it was new, and the
 `myflow journal` remains the low-level interface for the events the boundary command does
 not own: `stage-blocked`, `stage-unblocked`, and `verification-completed`.
 
-Stage boundaries ask the developer nothing. The rule that the sync is non-blocking is stated once in
+The boundary command asks no question. The rule that the sync is non-blocking is stated once in
 `skills/myflow/references/stage-boundary.md`. Journals that already hold `feedback.requested` and
 `feedback.recorded` events still validate and replay; no command writes them any more. The command
 records the host and the session identifier when the environment names them, and nothing at all

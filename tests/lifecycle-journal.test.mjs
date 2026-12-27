@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile as execFileCallback } from "node:child_process";
@@ -81,36 +81,44 @@ async function reachVerify(context) {
   await advance(context, "Implement", "phase", "Verify", "verification");
 }
 
-test("deferred Implement feedback recorded at Verify entry stays on the closed Implement attempt", async () => {
+/**
+ * Append an event as an older command recorded it. No command writes feedback events any
+ * more, so a journal that holds them can only be built by writing its lines directly.
+ */
+async function appendRecorded(context, kind, values) {
+  const { events } = await readLifecycleJournal(context.journalPath);
+  const event = {
+    repository: { kind: "origin", value: "github.com/example/project" },
+    workstreamId: context.workstreamId,
+    kind,
+    source: "test",
+    idempotencyKey: `recorded-${events.length + 1}`,
+    schemaVersion: LIFECYCLE_SCHEMA_VERSION,
+    occurredAt: new Date(Date.UTC(2026, 0, 2, 0, events.length)).toISOString(),
+    previousEventId: events.at(-1).eventId,
+    ...values,
+  };
+  event.eventId = lifecycleEventId(event);
+  await appendFile(context.journalPath, `${JSON.stringify(event)}\n`);
+}
+
+test("a recorded journal with deferred Implement feedback at Verify entry replays onto the closed Implement attempt", async () => {
   const context = await fixture();
   await createAndEnterScope(context);
   await advance(context, "Scope", "scope", "Plan", "planning");
   await advance(context, "Plan", "planning", "Implement", "phase");
-  const beforePending = await validateLifecycleJournal(context.journalPath);
-  const implementAttemptId = beforePending.state.currentAttemptId;
+  const { attemptId: implementAttemptId, attemptOrdinal } = (await readLifecycleJournal(context.journalPath)).events.at(-1);
+  const implement = { canonicalStage: "Implement", owningActivity: "phase", attemptId: implementAttemptId, attemptOrdinal };
 
-  await context.append("feedback.recorded", {
-    canonicalStage: "Implement",
-    owningActivity: "phase",
-    feedbackStatus: "pending",
-    privateRef: "stage-feedback/events.jsonl#pending",
-  });
+  await appendRecorded(context, "feedback.recorded", {
+    ...implement, feedbackStatus: "pending", privateRef: "stage-feedback/events.jsonl#pending" });
   await advance(context, "Implement", "phase", "Verify", "verification");
-  await context.append("feedback.requested", {
-    canonicalStage: "Implement",
-    owningActivity: "phase",
-    targetAttemptId: implementAttemptId,
-  });
-  await context.append("feedback.recorded", {
-    canonicalStage: "Implement",
-    owningActivity: "phase",
-    targetAttemptId: implementAttemptId,
-    feedbackStatus: "recorded",
-    privateRef: "stage-feedback/events.jsonl#recorded",
-  });
+  await appendRecorded(context, "feedback.requested", implement);
+  await appendRecorded(context, "feedback.recorded", {
+    ...implement, feedbackStatus: "recorded", privateRef: "stage-feedback/events.jsonl#recorded" });
 
   const result = await validateLifecycleJournal(context.journalPath);
-  assert.equal(result.valid, true);
+  assert.equal(result.valid, true, JSON.stringify(result.errors));
   assert.equal(result.state.currentStage, "Verify");
   assert.deepEqual(
     result.state.feedback.map(({ attemptId, status }) => ({ attemptId, status })),
@@ -120,7 +128,6 @@ test("deferred Implement feedback recorded at Verify entry stays on the closed I
       { attemptId: implementAttemptId, status: "recorded" },
     ],
   );
-  assert.equal(result.state.feedback.every(({ attemptId }) => attemptId === implementAttemptId), true);
 });
 
 test("contract defines canonical lifecycle vocabulary", () => {

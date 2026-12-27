@@ -51,7 +51,7 @@ export const STAGE_BOUNDARY_SCHEMA_VERSION = "myflow-stage-boundary/v1";
 const RETURN_EVENTS = Object.freeze(["opened", "rerouted", "owner-ready", "resumed", "closed"]);
 
 // The skill that governs each canonical stage.
-export const SKILL_BY_STAGE = Object.freeze({
+const SKILL_BY_STAGE = Object.freeze({
   Scope: "scope",
   Plan: "plan",
   Implement: "implement",
@@ -89,7 +89,9 @@ function sanitize(part) {
  * The key is a pure function of the workstream, the canonical stage, the stage attempt,
  * the owning activity, and the action. `detail` distinguishes two actions of the same
  * kind inside one attempt, such as two accepted artifacts; it is hashed so a long path
- * cannot push the key past the length the private store accepts.
+ * stays short. The KEY_LIMIT cap is part of the frozen key format: existing journals
+ * hold keys derived under it, so changing it changes derived keys and event IDs and
+ * breaks retry deduplication against those journals.
  */
 export function stageBoundaryKey({ workstreamId, canonicalStage, attemptOrdinal, owningActivity, action, detail }) {
   const parts = [workstreamId, canonicalStage, `a${attemptOrdinal}`, owningActivity, action];

@@ -226,7 +226,7 @@ test("enter, accept, and exit produce a valid journal", async (t) => {
   await assert.rejects(stat(join(context.workstreamDirectory, "feedback")), { code: "ENOENT" });
 });
 
-test("the removed feedback flags are usage errors on enter, exit and correct", async (t) => {
+test("the removed feedback flags are usage errors on every subcommand", async (t) => {
   const context = await fixture({ remote: false });
   t.after(() => rm(context.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
   await run(context, "enter", "--stage", "Scope", "--activity", "scope");
@@ -234,8 +234,12 @@ test("the removed feedback flags are usage errors on enter, exit and correct", a
 
   const subcommands = [
     ["enter", "--stage", "Scope", "--activity", "scope"],
+    ["accept", "--stage", "Scope", "--activity", "scope", "--artifact", "scope/alignment.md"],
     ["exit", "--stage", "Scope", "--activity", "scope"],
+    ["return", "--stage", "Scope", "--activity", "scope"],
     ["correct", "--action", "note", "--stage", "Scope", "--activity", "scope"],
+    ["slice", "--stage", "Plan", "--activity", "planning", "--slice", "first"],
+    ["approve-audit-gap", "--stage", "Close", "--activity", "closeout", "--gap-name", "gap"],
   ];
   for (const subcommand of subcommands) {
     for (const [flag, value] of [["--feedback", "smooth"], ["--note", "A sentence."], ["--host-capability", "plain-text"]]) {
@@ -255,6 +259,8 @@ test("a journal with historical feedback events validates and continues through 
   // Written by the pre-MF-1 command: Scope with a recorded rating, Plan skipped, Implement pending.
   await cp(historicalFixture, context.workstreamDirectory, { recursive: true });
   const historical = await readFile(context.journalPath, "utf8");
+  const feedbackPath = join(context.workstreamDirectory, "feedback", "events.jsonl");
+  const historicalFeedback = await readFile(feedbackPath);
   assert.match(historical, /"feedbackStatus":"pending"[^\n]*"kind":"feedback\.recorded"/);
 
   const { stdout } = await execFile(process.execPath,
@@ -275,6 +281,7 @@ test("a journal with historical feedback events validates and continues through 
   const journal = await readFile(context.journalPath, "utf8");
   assert.ok(journal.startsWith(historical), "history is kept byte for byte");
   assert.doesNotMatch(journal.slice(historical.length), /"kind":"feedback\./);
+  assert.deepEqual(await readFile(feedbackPath), historicalFeedback, "feedback/events.jsonl is kept byte for byte");
   const final = await validateLifecycleJournal(context.journalPath);
   assert.equal(final.valid, true, JSON.stringify(final.errors));
   assert.equal(final.state.closed, true);

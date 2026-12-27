@@ -151,14 +151,6 @@ export function eventAttemptMetadata(state, input) {
       attemptOrdinal: ordinal,
     };
   }
-  if (
-    (input.kind === "feedback.requested" || input.kind === "feedback.recorded") &&
-    input.targetAttemptId
-  ) {
-    const target = state.attempts.find(({ attemptId }) => attemptId === input.targetAttemptId);
-    if (!target) throw new Error(`unknown feedback target attempt: ${input.targetAttemptId}`);
-    return { attemptId: target.attemptId, attemptOrdinal: target.ordinal };
-  }
   const attempt = currentAttempt(state);
   if (!attempt) return { attemptId: null, attemptOrdinal: null };
   return { attemptId: attempt.attemptId, attemptOrdinal: attempt.ordinal };

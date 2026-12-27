@@ -63,17 +63,19 @@ test("correction guidance preserves owning stages and makes the artifact authori
   assert.doesNotMatch(close, /require a named audit gap/i);
 });
 
+// The one place that asserts no stage document still carries the removed stage pulse.
 test("stage boundaries ask no feedback question", async () => {
-  const documents = await Promise.all([
-    read("skills/myflow/SKILL.md"),
-    read("skills/myflow/references/stage-boundary.md"),
-    read("skills/myflow/references/artifact-and-stage-boundary-contract.md"),
-    read("skills/myflow/templates/stage-context-checkpoint.md"),
-    ...Object.values(skillPaths).map(read),
-  ]);
-  for (const document of documents) {
-    assert.doesNotMatch(document, /stage question|stage pulse|--feedback|how did this stage go/i);
-  }
+  const paths = [
+    "skills/myflow/SKILL.md",
+    "skills/myflow/references/stage-boundary.md",
+    "skills/myflow/references/artifact-and-stage-boundary-contract.md",
+    "skills/myflow/templates/stage-context-checkpoint.md",
+    ...Object.values(skillPaths),
+  ];
+  const documents = await Promise.all(paths.map(read));
+  const pulseWording =
+    /stage question|stage pulse|--feedback|how did this stage go|pending Implement feedback|deferred question|Feedback coverage|question wording/i;
+  paths.forEach((path, index) => assert.doesNotMatch(documents[index], pulseWording, path));
   assert.match(documents[1], /Sync failure never blocks stage work/i);
 });
 

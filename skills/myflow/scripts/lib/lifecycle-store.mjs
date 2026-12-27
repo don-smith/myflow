@@ -105,7 +105,6 @@ async function buildEvent(input, state, previousEventId, existing) {
     artifactPath,
     artifactRoots,
     lockOptions,
-    targetAttemptId,
     ...semanticInput
   } = input;
   const event = {
@@ -130,7 +129,7 @@ async function buildEvent(input, state, previousEventId, existing) {
     if ("executionRef" in existing) event.executionRef = existing.executionRef;
     else delete event.executionRef;
   } else {
-    Object.assign(event, eventAttemptMetadata(state, { ...event, targetAttemptId }));
+    Object.assign(event, eventAttemptMetadata(state, event));
   }
   if (artifactPath !== undefined) event.artifactRef = await artifactReference(repositoryRoot, artifactPath, artifactRoots);
   event.eventId = lifecycleEventId(event);

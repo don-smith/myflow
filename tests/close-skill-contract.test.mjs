@@ -22,5 +22,4 @@ test("Close is resolver-aware, proportionate, and resumable", async () => {
   ]) assert.match(close, new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"));
   assert.doesNotMatch(close, /node \.\.\/|_shared|repo-store|eight|AGENTS\.md|must be empty/i);
   assert.match(close, /`exit --terminal-reason workstream-closed`/);
-  assert.doesNotMatch(close, /stage question|stage pulse|--feedback/i);
 });

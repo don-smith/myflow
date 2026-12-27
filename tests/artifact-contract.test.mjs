@@ -46,7 +46,6 @@ test("shared templates support resumable stage state and lightweight plans", asy
   assert.match(checkpoint, /myflow map discover/);
   assert.match(checkpoint, /repository-map\.md/);
   assert.match(checkpoint, /Lifecycle receipt/i);
-  assert.doesNotMatch(checkpoint, /Feedback coverage|question wording/i);
   assert.match(checkpoint, /myflow stage/);
   assert.match(checkpoint, /myflow journal/);
   assert.match(plan, /myflow map discover/);
