@@ -69,7 +69,7 @@ After the final green phase, Implement reads the installed `verify` skill and ex
 - `tdd` is the canonical TDD skill. It primarily shapes Plan/design test seams and the verification map; implementation re-invokes it only for uncovered behavior or a revealed design gap.
 - `domain-modeling` is a cross-cutting specialist when domain language or boundaries are unclear or changing.
 - `codebase-design` provides shared deep-module vocabulary; it is not a stage.
-- Stage feedback is a private one-question pulse recorded by the boundary command into the workstream's `feedback/` folder. Only its coverage status reaches the lifecycle journal.
+- Stage boundaries no longer ask or record feedback (MF-1). Older workstreams keep their `feedback/` folder and `feedback.*` journal events as history; the lifecycle journal is the process record.
 
 ### Layered specialist families
 

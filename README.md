@@ -146,7 +146,7 @@ myflow artifacts init --location checkout
 
 The remote is a Git repository you create and own. **Keep it private.** Artifacts quote code and record decisions. MyFlow warns when it can tell a remote is public, and it names no particular repository anywhere.
 
-Only allowlisted paths are pushed: per-repository workstreams (including stage feedback), repository maps, onboarding records, legacy artifacts, and `story/**` pages, plus the corpus entry page at `repositories/index.html`. Story pages quote artifacts into the same private remote. Your configuration, credentials, and raw observations stay on the machine, enforced by both the store's `.gitignore` and the sync command.
+Only allowlisted paths are pushed: per-repository workstreams, repository maps, onboarding records, legacy artifacts, and `story/**` pages, plus the corpus entry page at `repositories/index.html`. Story pages quote artifacts into the same private remote. Your configuration, credentials, and raw observations stay on the machine, enforced by both the store's `.gitignore` and the sync command.
 
 | Command | What it does |
 |---|---|
@@ -193,7 +193,7 @@ When work needs correction, record the finding and enter the owning stage. Retur
 
 A fresh session runs the repository-map resolver, `myflow map discover --cwd <git-root>`, reads the map it selects, then reads `workstream.md` and the authoritative stage artifact. Small work uses the lightweight path; structural work adds Design and a full plan.
 
-Every stage edge (entered, accepted, how it went, completed) is recorded by one command, `myflow stage`, which also syncs. Both the one-question stage pulse and the sync are non-blocking: a declined answer or an unreachable remote is reported and never stops the work.
+Every stage edge (entered, accepted, completed) is recorded by one command, `myflow stage`, which also syncs. The sync is non-blocking: an unreachable remote is reported and never stops the work.
 
 The normative details live in:
 

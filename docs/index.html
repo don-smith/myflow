@@ -691,8 +691,6 @@
     ├── <span class="hl">workstream.md</span>      <span class="note">index + current state</span>
     ├── <span class="dir">lifecycle/</span>
     │   └── events.jsonl   <span class="note">authoritative journal</span>
-    ├── <span class="dir">feedback/</span>
-    │   └── events.jsonl   <span class="note">private, never synced upward</span>
     ├── <span class="dir">scope/</span>           <span class="note">alignment</span>
     ├── <span class="dir">research/</span>        <span class="note">when a specialist was used</span>
     ├── <span class="dir">design/</span>          <span class="note">only when structural</span>
@@ -782,14 +780,6 @@
       <p>
         Accepted artifacts and completed attempts stay as they were, even when later evidence forces a
         return. A retry that would change history fails; an idempotent retry returns the original receipt.
-      </p>
-    </div>
-    <div class="practice">
-      <h3>Feedback is private</h3>
-      <p>
-        Each boundary asks one optional question about how the stage went. The answer lands in the
-        workstream's <code>feedback/</code> folder. Only its coverage status ever reaches the journal, and a
-        declined answer never blocks the work.
       </p>
     </div>
     <div class="practice">

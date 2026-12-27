@@ -15,7 +15,7 @@ Which attempts and returns consumed attention, what changed in response, and wha
 
 ## Evidence
 
-Place feedback ratings beside returns, corrections, Verify runs and outcomes, and gaps in the record (including unanswered ratings and unjournaled work). Cite the reports and journal entries behind a count. Ratings are never decisive or the only source: smooth ratings can coexist with substantial rework, and missing ratings are not proof of smooth progress.
+Place feedback ratings beside returns, corrections, Verify runs and outcomes, and gaps in the record (including unjournaled work). Cite the reports and journal entries behind a count. Ratings are historical: only workstreams recorded before stage feedback was removed have them, and their absence says nothing about how smooth the work was. Ratings are never decisive or the only source: smooth ratings can coexist with substantial rework.
 
 ## Page shape
 
