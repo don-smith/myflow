@@ -19,7 +19,7 @@ node _helpers/review-range.mjs "<scope-spec>"
 
 Record scope status, strategy, base, tip, range, resolved commits, dirty state, changed-files count, and every changed file by decoding each manifest entry as a JSON string so whitespace and control characters remain unambiguous. Read the generated `patch_path` and give every reviewer that same patch evidence with the complete manifest, scope provenance, plan, and mapped sources. The `all` patch preserves committed, cached, unstaged, and untracked layers separately so opposing index and worktree changes remain visible. A `commit-list` manifest is the union of each resolved commit's diff relative to its first parent, with the empty tree as a root commit's parent; its patch contains matching labeled per-commit sections. For commit-list review, retain the exact scope spec and resolved commit set; range base/head alone is insufficient. `scope_status: invalid` or `empty`, a truncated manifest, unreadable patch evidence, unresolved revision, or mismatch with Verify's exact scope provenance makes review **blocked**. Dirty state outside an explicit range is an exclusion. A missing plan/equivalent spec blocks Spec Fidelity. Documented standards may be unavailable; still apply maintainability judgment.
 
-Verify also gives the loop-back number. After a loop-back, Verify gives the commit list of the commits made since the previous review and that previous review artifact; review that delta as a `delta` review and record the previous artifact as `prior_review`. A review of the whole implementation is a `full` review.
+Verify also gives the loop-back number, which sets the bar but not the review kind. A review of the whole implementation is a `full` review. For a delta, Verify gives the commit list of the implementation commits made since the last review that was not blocked, and that review artifact; review that delta as a `delta` review and record the previous artifact as `prior_review`. A blocked review is redone over the same scope with the same `prior_review`; it is never a link in the review chain. Verify also gives any recorded decision that defers findings.
 
 ## Run three independent lanes
 
@@ -35,7 +35,7 @@ In a delta review, the three lanes run over the delta:
 
 - Correctness and Risk looks for regressions the fix caused.
 - Standards and Maintainability reviews the delta.
-- Spec Fidelity re-checks each blocking finding in the previous review by its stable ID and records `resolved` or `open`. An `open` finding stays blocking.
+- Spec Fidelity re-checks every blocking finding still `open` anywhere in the review chain by its stable ID and records `resolved`, `open`, or `deferred` when a recorded decision defers it. An `open` finding blocks under the same loop-back bar as a new one.
 
 New findings in the delta follow the same rubric, trace, and gate.
 
@@ -69,6 +69,7 @@ From loop-back 2 on, a traced finding, new or `open`, also needs executed eviden
 - confirmed P0/P1 with `Trace: none` → **follow-up**, which does not block;
 - from loop-back 2 on, a traced finding without executed evidence and a root-cause tag → **follow-up**, which does not block;
 - an earlier blocking finding recorded as `open` → **fail**, under the same loop-back bar;
+- a finding a recorded decision defers → **deferred**, a follow-up that does not block;
 - missing mandatory evidence, incomplete scope, a required fresh review that returned unavailable, or inconclusive verification → **blocked**;
 - otherwise → **pass**; retained P2 findings do not block.
 

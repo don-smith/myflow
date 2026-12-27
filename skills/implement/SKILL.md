@@ -12,12 +12,12 @@ Execute only an accepted plan. The orchestrator works autonomously through every
 ## Rehydrate
 
 1. Run the repository-map resolver through the `myflow` command: `myflow map discover --cwd <git-root>`. Read the selected map when found.
-2. Read the accepted plan, `workstream.md`, linked design/specialist evidence, and `git status --short`.
+2. Read the accepted plan, `workstream.md`, linked design/specialist evidence, and `git status --short`. If `workstream.md` is blocked on a decision request, follow the resume section of `../verify/SKILL.md` first.
 3. Confirm the plan is `ready`, identify the first incomplete phase or an authorized corrective phase, and record the resolver-selected map path in the implementation checkpoint.
 
 When failed Verify returns an implementation defect after all original phases are complete, create one bounded corrective phase from the linked findings. A fresh-context implementation subagent owns the corrective phase. The parent delegates it fresh; after the corrective phase is green, commit it, update the plan and workstream checkpoints, and immediately rerun complete Verify.
 
-A corrective phase runs only when the failed report records `loop_back` 1 or 2, or after a fix decision recorded in `workstream.md`. At loop-back 3 or later, Verify has raised a decision request and the workstream waits, `blocked`, for the decision owner. Complete Verify is the full Verify run; after a loop-back, its review is a delta review of the corrective commits.
+A corrective phase runs only when the failed report records `loop_back` 1 or 2, or after a fix decision recorded in `workstream.md`. At loop-back 3 or later, Verify has raised a decision request and the workstream waits, `blocked`, for the decision owner. Complete Verify is the full Verify run; after a loop-back, its review is usually a delta review of the corrective commits, and Verify decides the review kind.
 
 ## Per-phase delegation loop
 

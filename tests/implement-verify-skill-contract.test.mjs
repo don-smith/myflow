@@ -247,6 +247,7 @@ test("Verify files follow-ups in the mapped tracker and carries on without one",
   assert.doesNotMatch(verify, /an issue tracker/i);
   assert.doesNotMatch(verify, /no tracker[^.\n]*(?:block|stop|refuse|fail)s? Verify/i);
   assert.match(verify, /A missing tracker does not stop Verify/i);
+  assert.match(verify, /Work Verify discovers that the accepted plan does not cover becomes a ticket the same way/);
 
   assert.match(template, /^## Follow-ups$/m);
   assert.match(template, /tracker the repository map names[^\n]*\n*[^\n]*links back to the workstream/i);
@@ -348,7 +349,12 @@ const assertLoopBackCountContract = (verify) => {
     verify,
     /count is the number of validation reports with verdict `fail` in the workstream's `verify\/` folder since the later of the last `pass` report and the last fix decision recorded in `workstream\.md`/i,
   );
+  assert.match(verify, /last fix decision recorded in `workstream\.md`, compared by their ISO timestamps/);
   assertPositiveClause(verify, /A `blocked` report does not count/, /A `blocked` report counts/);
+  assert.match(
+    verify,
+    /loop-back n is the nth Verify run, not counting `blocked` ones, since the last `pass` or fix decision; the first Verify is loop-back 1/,
+  );
   assert.match(verify, /record it as `loop_back: <n>` in the report frontmatter/);
   assert.match(verify, /A new session, reviewer, attempt, or plan filename does not reset the count/);
 };
@@ -385,15 +391,16 @@ test("Verify derives the loop-back count from its reports and applies the 1, 2, 
   assert.match(verify, /The loop-back count decides what a `fail` does/);
   assertLoopBackCountContract(verify);
   assertLoopBackScheduleContract(verify);
-  assert.match(verify, /From loop-back 2 on, a traced finding blocks only with executed evidence and a root-cause tag; otherwise it is a follow-up/);
+  assert.match(verify, /From loop-back 2 on, a traced finding, new or `open`, blocks only with executed evidence and a root-cause tag; otherwise it is a follow-up/);
   assert.match(verify, /give it to code-review/);
 
-  assert.match(template, /^loop_back: \{n:[^\n]*blocked reports do not count\}$/m);
+  assert.match(template, /^loop_back: \{n:[^\n]*the first Verify is 1; blocked reports do not count\}$/m);
   assert.match(template, /^- Loop-back: `\{n\}`/m);
   assert.match(template, /From loop-back 2 on, a traced finding blocks only with executed evidence and a root-cause tag/);
   assert.match(template, /At loop-back 3 or later, a `fail` is a decision request, not a return to Implement/);
   for (const tag of ROOT_CAUSE_TAGS) assert.ok(template.includes(`\`${tag}\``), `template is missing ${tag}`);
   assert.match(template, /^- Decision request: [^\n]*decision owner from the repository map[^\n]*fix, defer, or cut/m);
+  assert.match(template, /decision request: workstream `blocked` on `<ticket>` and `<decision owner>`; once decided, resume with the `verify` skill/);
 });
 
 test("loop-back contract rejects a session reset, a counted blocked report, and a third loop to Implement", async () => {
@@ -422,14 +429,12 @@ const assertDecisionPauseContract = (verify) => {
   assert.match(verify, /end the Verify run without starting a corrective phase or Close/);
   assert.match(verify, /^## Resume after a decision request$/m);
   assert.match(verify, /Without a decision, the workstream stays blocked: report the ticket and owner it waits on, and start no corrective phase/);
-  assert.match(
-    verify,
-    /record it in `workstream\.md`, record `stage-unblocked` with `--block-id decision-request`, and set the status back to `active`/,
-  );
+  assert.match(verify, /record it in `workstream\.md` with its ISO timestamp and set the status back to `active`/);
   assert.match(verify, /Fix: return the work to the owning stage[^\n]*Implement[^\n]*Plan\/planning or Plan\/design[^\n]*Scope/);
   assert.match(verify, /The recorded fix decision resets the loop-back count to 0/);
   assert.match(verify, /A third failure after it escalates again/);
   assert.match(verify, /Defer:[^\n]*may `pass`, citing the decision as its basis/);
+  assert.match(verify, /The report's next action is the decision request; once it is decided, resume with the `verify` skill/);
   assert.match(verify, /Cut: a Scope correction/);
   assertPositiveClause(
     verify,
@@ -455,22 +460,133 @@ test("escalation pauses the workstream until a recorded decision unblocks it", a
   }
 });
 
-test("Verify passes code-review the corrective delta and records the review chain", async () => {
+// On escalation the Verify attempt stays open and blocked; resume unblocks before it exits (CR-001).
+const assertJournalOrderContract = (verify) => {
+  assert.match(verify, /A decision request is the exception: the attempt stays open and blocked/);
+  assertPositiveClause(
+    verify,
+    /Do not `exit`: the Verify attempt stays open and blocked/,
+    /`stage-blocked`[^\n]*Then `exit`/,
+  );
+  const unblock = verify.indexOf(
+    "1. Record `stage-unblocked` with `--block-id decision-request` and the same stage and activity as the block.",
+  );
+  const exit = verify.indexOf(
+    "2. For a fix or a cut, `exit --terminal-reason superseded`, then enter the owning stage. For a defer, continue the open Verify attempt.",
+  );
+  assert.ok(unblock > 0 && exit > unblock, "resume must record stage-unblocked before exit and entering the owning stage");
+  assert.ok(verify.indexOf("Record `stage-blocked`") < verify.indexOf("Do not `exit`"));
+};
+
+test("escalation keeps the Verify attempt blocked; resume unblocks, then exits, then enters the owner", async () => {
+  const verify = await read("skills/verify/SKILL.md");
+  assertJournalOrderContract(verify);
+
+  const step1 = "1. Record `stage-unblocked` with `--block-id decision-request` and the same stage and activity as the block.";
+  const step2 = "2. For a fix or a cut, `exit --terminal-reason superseded`, then enter the owning stage. For a defer, continue the open Verify attempt.";
+  const mutants = [
+    verify.replace("Do not `exit`: the Verify attempt stays open and blocked.", "Then `exit`."),
+    verify.replace(`${step1}\n${step2}`, `${step2}\n${step1}`),
+  ];
+  for (const mutant of mutants) {
+    assert.notEqual(mutant, verify);
+    assert.throws(() => assertJournalOrderContract(mutant));
+  }
+});
+
+// Review kind follows failed reviews and plan changes, not the loop-back number (CR-003, CR-004).
+const assertReviewKindContract = (verify) => {
+  assert.match(verify, /The loop-back number decides the bar, not the review kind/);
+  assert.match(
+    verify,
+    /Full review of the whole implementation scope when no failed review exists since the last `pass` or the last recorded fix decision, or when the accepted plan or its criteria changed since the last full review/,
+  );
+  assert.match(verify, /A full review starts a new review chain/);
+  assert.match(
+    verify,
+    /Otherwise a delta review: pass code-review the commit list of the implementation commits made since the previous review, and that previous review artifact\. Leave out unrelated trunk commits\. The previous review is the last review that was not blocked/,
+  );
+  assert.match(verify, /re-checks every blocking finding still `open` anywhere in the chain by ID/);
+  assertPositiveClause(
+    verify,
+    /A `blocked` review is redone over the same scope with the same `prior_review`\. It is never a link in the chain/,
+    /A `blocked` review is (?:a link|kept) in the chain/,
+  );
+  assert.match(verify, /review chain[^.]*the last full review and each later delta review that was not blocked/);
+};
+
+test("Verify chooses a full or delta review and redoes a blocked review over the same scope", async () => {
   const [verify, template] = await Promise.all([
     read("skills/verify/SKILL.md"),
     read("skills/verify/templates/validation.md"),
   ]);
+  assertReviewKindContract(verify);
+  assert.match(verify, /record the exact scope spec as the report's `Implementation scope`/);
+  assert.match(template, /^- Review kind: `\{full \| delta\}`; prior review: `\{path to the last review that was not blocked/m);
+  assert.match(template, /^- Review chain:[^\n]*cover the Implementation scope; a blocked review is redone, never a link/m);
+  assert.match(template, /^- Earlier blocking findings: \{ID → `resolved` \| `open` \| `deferred`/m);
 
+  const mutants = [
+    verify.replace(", or when the accepted plan or its criteria changed since the last full review", ""),
+    verify.replace("The previous review is the last review that was not blocked.", "The previous review is the last review."),
+    verify.replace("It is never a link in the chain.", "It is a link in the chain."),
+    verify.replace("Leave out unrelated trunk commits. ", ""),
+    verify.replace("The loop-back number decides the bar, not the review kind.", "After a loop-back, review only the delta."),
+  ];
+  for (const mutant of mutants) {
+    assert.notEqual(mutant, verify);
+    assert.throws(() => assertReviewKindContract(mutant));
+  }
+});
+
+// A defer with no new commits gates the last review again instead of running an empty delta (CR-002).
+const assertDeferRegateContract = (verify) => {
   assert.match(
     verify,
-    /After a loop-back, review only the delta: pass code-review the commit list of the commits made since the previous review, and that previous review artifact/,
+    /When no implementation commits follow the last review that was not blocked, run no empty delta review: gate that review's findings again with the recorded decision, recording each deferred finding as `deferred`/,
   );
-  assert.match(verify, /re-checks each earlier blocking finding by ID/);
-  assert.match(verify, /An earlier blocking finding that the delta review records as `open` stays blocking/);
-  assert.match(verify, /review chain[^.]*the last full review and each later delta review/);
-  assert.match(template, /^- Review kind: `\{full \| delta\}`; prior review:/m);
-  assert.match(template, /^- Review chain:[^\n]*cover the exact implementation scope/m);
-  assert.match(template, /^- Earlier blocking findings: \{ID → `resolved` \| `open`/m);
+  assert.match(verify, /A finding a recorded decision defers is `deferred`: a follow-up that does not block/);
+  assert.match(verify, /A cut that changes no code then follows the defer path/);
+  assert.match(verify, /or a last review whose only remaining blockers the cited decision defers/);
+};
+
+test("a defer with no new commits gates the last review again and may pass", async () => {
+  const [verify, template] = await Promise.all([
+    read("skills/verify/SKILL.md"),
+    read("skills/verify/templates/validation.md"),
+  ]);
+  assertDeferRegateContract(verify);
+  assert.match(template, /A finding a recorded decision defers is `deferred`, a follow-up that does not block/);
+
+  const mutants = [
+    verify.replace("run no empty delta review: gate that review's findings again with the recorded decision", "run a delta review"),
+    verify.replace("A finding a recorded decision defers is `deferred`: a follow-up that does not block", "A deferred finding stays blocking"),
+  ];
+  for (const mutant of mutants) {
+    assert.notEqual(mutant, verify);
+    assert.throws(() => assertDeferRegateContract(mutant));
+  }
+});
+
+// From loop-back 2 on, an earlier finding still `open` meets the same bar as a new one (walkthrough A2).
+const assertOpenFindingBarContract = (document) => {
+  assert.match(document, /blocks under the same loop-back bar as a new one/);
+  assert.doesNotMatch(document, /stays blocking/);
+};
+
+test("open findings are held to the loop-back 2 bar", async () => {
+  const [verify, template, review] = await Promise.all([
+    read("skills/verify/SKILL.md"),
+    read("skills/verify/templates/validation.md"),
+    read("skills/code-review/SKILL.md"),
+  ]);
+  for (const document of [verify, template, review]) assertOpenFindingBarContract(document);
+  assert.match(verify, /The bar applies to every blocking finding, including an earlier finding still `open`/);
+  assert.match(review, /From loop-back 2 on, a traced finding, new or `open`, also needs executed evidence/);
+
+  const mutant = verify.replace("blocks under the same loop-back bar as a new one", "stays blocking");
+  assert.notEqual(mutant, verify);
+  assert.throws(() => assertOpenFindingBarContract(mutant));
 });
 
 test("Implement runs a corrective phase only within the loop-back schedule and tickets discovered work", async () => {
@@ -481,7 +597,9 @@ test("Implement runs a corrective phase only within the loop-back schedule and t
     /A corrective phase runs only when the failed report records `loop_back` 1 or 2, or after a fix decision recorded in `workstream\.md`/,
   );
   assert.match(implement, /At loop-back 3 or later, Verify has raised a decision request and the workstream waits, `blocked`, for the decision owner/);
-  assert.match(implement, /Complete Verify is the full Verify run; after a loop-back, its review is a delta review/);
+  assert.match(implement, /Complete Verify is the full Verify run; after a loop-back, its review is usually a delta review of the corrective commits, and Verify decides the review kind/);
+  // A session resuming a blocked workstream goes to Verify's resume section first.
+  assert.match(implement, /If `workstream\.md` is blocked on a decision request, follow the resume section of `\.\.\/verify\/SKILL\.md` first/);
   assert.match(
     implement,
     /Work it discovers that the accepted plan does not cover becomes a ticket in the tracker the repository map names, linked to the workstream, and stays out of the phase/,

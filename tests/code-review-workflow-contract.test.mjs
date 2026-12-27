@@ -442,17 +442,38 @@ test("P0/P1 findings carry a trace that the verifier confirms", async () => {
 const assertDeltaReviewContract = (skill) => {
   assert.match(skill, /review that delta as a `delta` review and record the previous artifact as `prior_review`/);
   assert.match(skill, /A review of the whole implementation is a `full` review/);
+  assert.match(skill, /loop-back number, which sets the bar but not the review kind/);
+  assert.match(skill, /implementation commits made since the last review that was not blocked/);
   assert.match(skill, /Correctness and Risk looks for regressions the fix caused/);
   assert.match(skill, /Standards and Maintainability reviews the delta/);
   assert.match(
     skill,
-    /Spec Fidelity re-checks each blocking finding in the previous review by its stable ID and records `resolved` or `open`/,
+    /Spec Fidelity re-checks every blocking finding still `open` anywhere in the review chain by its stable ID and records `resolved`, `open`, or `deferred`/,
   );
-  assertPositiveContract(skill, /An `open` finding stays blocking/, /An `open` finding (?:does not block|is a follow-up)/);
-  assert.match(skill, /an earlier blocking finding recorded as `open` → \*\*fail\*\*/);
+  assertPositiveContract(
+    skill,
+    /An `open` finding blocks under the same loop-back bar as a new one/,
+    /An `open` finding (?:does not block|is a follow-up|stays blocking)/,
+  );
+  assert.match(skill, /an earlier blocking finding recorded as `open` → \*\*fail\*\*, under the same loop-back bar/);
 };
 
-test("delta review re-checks earlier blocking findings by ID", async () => {
+// A blocked review is redone over the same scope and never joins the chain (CR-003).
+const assertBlockedRedoContract = (skill) => {
+  assertPositiveContract(
+    skill,
+    /A blocked review is redone over the same scope with the same `prior_review`; it is never a link in the review chain/,
+    /A blocked review is (?:a link|kept) in the review chain/,
+  );
+};
+
+// A recorded decision can defer findings; a deferred finding does not block (CR-002).
+const assertDeferredGateContract = (skill) => {
+  assert.match(skill, /- a finding a recorded decision defers → \*\*deferred\*\*, a follow-up that does not block;/);
+  assert.match(skill, /Verify also gives any recorded decision that defers findings/);
+};
+
+test("delta review re-checks every open finding in the chain by ID", async () => {
   const [skill, template] = await Promise.all([
     read("skills/code-review/SKILL.md"),
     read("skills/code-review/templates/review.md"),
@@ -460,20 +481,45 @@ test("delta review re-checks earlier blocking findings by ID", async () => {
 
   assertDeltaReviewContract(skill);
   assert.match(template, /^review_kind: \{full \| delta\}$/m);
-  assert.match(template, /^prior_review: /m);
-  assert.match(template, /^loop_back: /m);
+  assert.match(template, /^prior_review: \{path to the last review that was not blocked/m);
+  // Outside Verify there is no loop-back number.
+  assert.match(template, /^loop_back: \{[^\n]*n\/a outside Verify\}$/m);
   assert.match(template, /^## Prior findings$/m);
-  assert.match(template, /re-checks each blocking finding in the prior review by its stable ID\. An `open` finding stays blocking/);
-  assert.match(template, /\| `\{ID\}` \| \{resolved \/ open\} \|/);
+  assert.match(
+    template,
+    /re-checks every blocking finding still `open` anywhere in the review chain by its stable ID\. An `open` finding blocks under the same loop-back bar as a new one/,
+  );
+  assert.match(template, /\| `\{ID\}` \| \{resolved \/ open \/ deferred\} \|/);
+  for (const document of [skill, template]) assert.doesNotMatch(document, /stays blocking/);
 
   const mutants = [
-    skill.replace("An `open` finding stays blocking", "An `open` finding does not block"),
-    skill.replace("re-checks each blocking finding in the previous review by its stable ID", "reviews the delta"),
+    skill.replace("An `open` finding blocks under the same loop-back bar as a new one", "An `open` finding stays blocking"),
+    skill.replace("anywhere in the review chain", "in the previous review"),
+    skill.replace("since the last review that was not blocked", "since the previous review"),
   ];
   for (const mutant of mutants) {
     assert.notEqual(mutant, skill);
     assert.throws(() => assertDeltaReviewContract(mutant));
   }
+});
+
+test("a blocked review is redone over the same scope and a deferred finding does not block", async () => {
+  const skill = await read("skills/code-review/SKILL.md");
+  assertBlockedRedoContract(skill);
+  assertDeferredGateContract(skill);
+  assertTracedGateContract(skill);
+
+  const blockedMutants = [
+    skill.replace("it is never a link in the review chain", "it is a link in the review chain"),
+    skill.replace("redone over the same scope with the same `prior_review`", "taken as the previous review"),
+  ];
+  for (const mutant of blockedMutants) {
+    assert.notEqual(mutant, skill);
+    assert.throws(() => assertBlockedRedoContract(mutant));
+  }
+  const deferMutant = skill.replace("→ **deferred**, a follow-up that does not block", "→ **fail**");
+  assert.notEqual(deferMutant, skill);
+  assert.throws(() => assertDeferredGateContract(deferMutant));
 });
 
 test("from loop-back 2 on, a traced finding blocks only with executed evidence and a root-cause tag", async () => {

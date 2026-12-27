@@ -25,6 +25,12 @@ test("onboard skill defines the repository-map discovery contract", async () => 
   }
 });
 
+test("onboard records the tracker row like any other row, with no extra question gate", async () => {
+  const skill = await read("skills/onboard/SKILL.md");
+  assert.match(skill, /in the map's `Tracker` row like any other row; `unknown` is valid/);
+  assert.doesNotMatch(skill, /material unknown only when missing/);
+});
+
 test("onboard templates separate durable repository facts from run and evaluation records", async () => {
   const [map, report, evaluation] = await Promise.all([
     read("skills/onboard/templates/repository-map.md"),

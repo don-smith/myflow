@@ -14,8 +14,8 @@ range_head: {exact head or orientation tip for commit-list, or n/a}
 dirty_state: {clean | dirty}
 changed_files_count: {N}
 review_kind: {full | delta}
-prior_review: {path to the previous review artifact for a delta review, or n/a}
-loop_back: {loop-back number from Verify}
+prior_review: {path to the last review that was not blocked, for a delta review or a redone blocked review, or n/a}
+loop_back: {loop-back number from Verify, or n/a outside Verify}
 review_verdict: {pass | fail | blocked}
 findings: {p0: N, p1: N, p2: N}
 tags: [code-review, verify]
@@ -72,11 +72,11 @@ Repeat this block for each retained finding; write `None` when there are no find
 
 ## Prior findings
 
-For a delta review only; write `n/a` for a full review. Spec Fidelity re-checks each blocking finding in the prior review by its stable ID. An `open` finding stays blocking.
+For a delta review only; write `n/a` for a full review. Spec Fidelity re-checks every blocking finding still `open` anywhere in the review chain by its stable ID. An `open` finding blocks under the same loop-back bar as a new one. A finding a recorded decision defers is `deferred`, which does not block.
 
 | Stable ID | Status | Evidence from the delta |
 |---|---|---|
-| `{ID}` | {resolved / open} | {evidence} |
+| `{ID}` | {resolved / open / deferred} | {evidence, or the decision that defers it} |
 
 ## Finding verification
 
@@ -96,7 +96,8 @@ Falsified claims are dropped from retained findings. Inconclusive P0/P1 claims b
 - Confirmed P1 with a trace: {N}
 - Follow-up P0/P1 (`Trace: none`): {N}; does not block
 - Retained P2: {N}; does not block
-- Prior findings still `open`: {N or n/a}; blocking
+- Prior findings still `open`: {N or n/a}; blocking under the loop-back bar
+- Prior findings `deferred` by a recorded decision: {N or n/a}; does not block
 - From loop-back 2 on, traced findings without executed evidence and a root-cause tag: {N or n/a}; follow-up, which does not block
 - Missing mandatory evidence: {none or list}
 - Gate basis: confirmed P0/P1 with a trace produces `fail`; confirmed P0/P1 with `Trace: none` is a follow-up, which does not block; missing mandatory evidence, incomplete scope, required fresh review unavailable, or inconclusive verification produces `blocked`; otherwise `pass`.

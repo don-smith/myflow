@@ -1051,3 +1051,33 @@ test("invalid change-kind owner rejects before observation; authorized blocked r
   assert.equal(blocked.disposition, "provisional");
   assert.deepEqual(kinds(blocked), ["action.observed"]);
 });
+
+test("a decision request keeps Verify blocked until resume unblocks, exits, and enters the owning stage", async (t) => {
+  const c = await fixture({ remote: false });
+  t.after(() => rm(c.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
+  const journal = new URL("../skills/myflow/scripts/lifecycle-journal.mjs", import.meta.url).pathname;
+  const record = (kind, key, ...extra) => execFile(process.execPath, [journal, kind, "--workstream-id", WORKSTREAM,
+    "--repository-root", c.repo, "--stage", "Verify", "--activity", "verification", "--source", "verify",
+    "--idempotency-key", key, "--block-id", "decision-request", ...extra], { env: c.env });
+  const exitSuperseded = () => run(c, "exit", "--stage", "Verify", "--activity", "verification", "--terminal-reason", "superseded");
+  await journeyToVerify(c);
+
+  // Escalation: block, and do not exit. An exit while blocked is refused.
+  await record("stage-blocked", "decision-request-1", "--reason", "Waiting on the decision owner");
+  await assert.rejects(exitSuperseded(), /blocked activity must resume/);
+  let state = (await validateLifecycleJournal(c.journalPath)).state;
+  assert.equal(state.currentStage, "Verify");
+  assert.equal(state.currentBlockId, "decision-request", "the Verify attempt stays open and blocked");
+
+  // Resume on a fix decision: unblock, exit as superseded, then enter the owning stage.
+  await record("stage-unblocked", "decision-request-1-done");
+  await exitSuperseded();
+  await run(c, "enter", "--stage", "Plan", "--activity", "planning");
+  const result = await validateLifecycleJournal(c.journalPath);
+  assert.equal(result.valid, true, JSON.stringify(result.errors));
+  state = result.state;
+  assert.equal(state.currentStage, "Plan");
+  assert.equal(state.currentBlockId, null);
+  const verify = state.attempts.filter(({ canonicalStage }) => canonicalStage === "Verify").at(-1);
+  assert.equal(verify.terminalReason, "superseded");
+});

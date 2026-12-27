@@ -57,5 +57,14 @@ test("public documents agree on the traced gate and the third loop-back escalati
   }
   for (const document of [readme, contract, myflow, site]) {
     assert.doesNotMatch(document, /Confirmed P0(?:\/| and )P1 findings block/i);
+    assert.doesNotMatch(document, /After a loop-back, review covers only the fix\./);
   }
+  // The overview states the same policy in its own words; tolerate its wording and line wrapping.
+  const text = site.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.match(text, /independent verification/i);
+  assert.match(text, /second[^.]*executed evidence[^.]*root-cause tag/i);
+  assert.match(text, /third[^.]*(?:pauses|blocked)[^.]*decision owner[^.]*fix, defer, or cut/i);
+  assert.match(text, /never a pass/i);
+  // A Verify report can end in a decision request, not only Close or a corrective loop.
+  assert.match(contract, /^\| Verify \|[^\n]*\| Close, a corrective loop, or a decision request \|$/m);
 });
