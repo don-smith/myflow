@@ -20,7 +20,7 @@ Apply this mapping exactly: confirmed P0/P1 with a trace produces validation ver
 `{pass | fail | blocked}` — {one-sentence basis}
 
 - Loop-back: `{n}` — {1: normal fail | 2: findings block only with executed evidence and a root-cause tag | 3 or later: decision request}
-- Decision basis: `{n/a | recorded decision in workstream.md that this report cites}`
+- Decision basis: `{n/a | recorded decision in workstream.md that this report cites, naming the decision request it answers; a decision recorded before that request does not count}`
 
 ## Criterion Coverage
 
@@ -64,7 +64,7 @@ Verify files these in the tracker the repository map names. Each ticket links ba
 - Cumulative P2 ticket: `{ticket reference recorded in workstream.md, or none}` — {created or updated; P2 finding IDs added}
 - Without a tracker: {each follow-up listed here with its finding ID and headline}
 - Discovered work: {ticket reference for work the accepted plan does not cover, or none}
-- Decision request: `{n/a | ticket reference}` assigned to `{decision owner from the repository map}` — {open blocking findings and their tags; offers fix, defer, or cut; or why assignment was not possible}
+- Decision request: `{n/a | ticket reference}`, requested at `{ISO timestamp, also recorded in workstream.md and on the ticket}`, assigned to `{decision owner from the repository map}` — {open blocking findings and their tags; offers fix, defer, or cut; or why assignment was not possible}
 
 ## Deviations and Defects
 
@@ -81,7 +81,7 @@ Verify files these in the tracker the repository map names. Each ticket links ba
 
 ## Owner-Correct Next Action
 
-{ the `close` skill | the `implement` skill with `<plan>` (loop-back 1 or 2, or after a fix decision) | decision request: workstream `blocked` on `<ticket>` and `<decision owner>`; once decided, resume with the `verify` skill | the `plan` skill with `<input>` | the `design` skill with `<input>` | the `scope` skill with `<input>` }
+{ the `close` skill | the `implement` skill with `<plan>` (loop-back 1 or 2, or after a fix decision that answers the latest decision request) | decision request: workstream `blocked` on `<ticket>` and `<decision owner>`; once decided, resume with the `verify` skill | the `plan` skill with `<input>` | the `design` skill with `<input>` | the `scope` skill with `<input>` }
 
 ## Context Checkpoint
 

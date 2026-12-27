@@ -100,5 +100,5 @@ Falsified claims are dropped from retained findings. Inconclusive P0/P1 claims b
 - Prior findings `deferred` by a recorded decision: {N or n/a}; does not block
 - From loop-back 2 on, traced findings without executed evidence and a root-cause tag: {N or n/a}; follow-up, which does not block
 - Missing mandatory evidence: {none or list}
-- Gate basis: confirmed P0/P1 with a trace produces `fail`; confirmed P0/P1 with `Trace: none` is a follow-up, which does not block; missing mandatory evidence, incomplete scope, required fresh review unavailable, or inconclusive verification produces `blocked`; otherwise `pass`.
+- Gate basis: confirmed P0/P1 with a trace produces `fail`, from loop-back 2 on only with executed evidence and a root-cause tag; an earlier blocking finding still `open` blocks under the same loop-back bar; a finding a recorded decision defers is `deferred`, which does not block; confirmed P0/P1 with `Trace: none` is a follow-up, which does not block; missing mandatory evidence, incomplete scope, required fresh review unavailable, or inconclusive verification produces `blocked`; otherwise `pass`.
 - Validation report link: `{path to report, or pending path for Validate to fill}`

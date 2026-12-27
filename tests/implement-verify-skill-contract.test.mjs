@@ -181,7 +181,7 @@ test("Verify consumes workstream evidence and executes code review now", async (
     verify,
     /first implementation commit has no parent[^.]*empty-tree\.\.<final implementation commit>/i,
   );
-  assert.match(verify, /pass that explicit scope form[^.]*code-review/i);
+  assert.match(verify, /Pass code-review the scope the review kind selects[^.]*accepted plan as the spec/);
   assert.doesNotMatch(verify, /_shared|\.myflow\/artifacts|\/skill:revise|mandatory Stage 4 gate/i);
   assert.match(template, /Criterion Coverage/);
   assert.match(template, /Review Evidence/);
@@ -392,7 +392,7 @@ test("Verify derives the loop-back count from its reports and applies the 1, 2, 
   assertLoopBackCountContract(verify);
   assertLoopBackScheduleContract(verify);
   assert.match(verify, /From loop-back 2 on, a traced finding, new or `open`, blocks only with executed evidence and a root-cause tag; otherwise it is a follow-up/);
-  assert.match(verify, /give it to code-review/);
+  assert.match(verify, /Pass code-review the scope the review kind selects, the loop-back number/);
 
   assert.match(template, /^loop_back: \{n:[^\n]*the first Verify is 1; blocked reports do not count\}$/m);
   assert.match(template, /^- Loop-back: `\{n\}`/m);
@@ -469,7 +469,7 @@ const assertJournalOrderContract = (verify) => {
     /`stage-blocked`[^\n]*Then `exit`/,
   );
   const unblock = verify.indexOf(
-    "1. Record `stage-unblocked` with `--block-id decision-request` and the same stage and activity as the block.",
+    "1. Record `stage-unblocked` with `--block-id decision-request`, the key `decision-request-<report timestamp>-done`, and the same stage and activity as the block.",
   );
   const exit = verify.indexOf(
     "2. For a fix or a cut, `exit --terminal-reason superseded`, then enter the owning stage. For a defer, continue the open Verify attempt.",
@@ -482,7 +482,7 @@ test("escalation keeps the Verify attempt blocked; resume unblocks, then exits, 
   const verify = await read("skills/verify/SKILL.md");
   assertJournalOrderContract(verify);
 
-  const step1 = "1. Record `stage-unblocked` with `--block-id decision-request` and the same stage and activity as the block.";
+  const step1 = "1. Record `stage-unblocked` with `--block-id decision-request`, the key `decision-request-<report timestamp>-done`, and the same stage and activity as the block.";
   const step2 = "2. For a fix or a cut, `exit --terminal-reason superseded`, then enter the owning stage. For a defer, continue the open Verify attempt.";
   const mutants = [
     verify.replace("Do not `exit`: the Verify attempt stays open and blocked.", "Then `exit`."),
@@ -546,7 +546,7 @@ const assertDeferRegateContract = (verify) => {
     /When no implementation commits follow the last review that was not blocked, run no empty delta review: gate that review's findings again with the recorded decision, recording each deferred finding as `deferred`/,
   );
   assert.match(verify, /A finding a recorded decision defers is `deferred`: a follow-up that does not block/);
-  assert.match(verify, /A cut that changes no code then follows the defer path/);
+  assert.match(verify, /Only a defer gates the last review again/);
   assert.match(verify, /or a last review whose only remaining blockers the cited decision defers/);
 };
 
@@ -594,10 +594,11 @@ test("Implement runs a corrective phase only within the loop-back schedule and t
 
   assert.match(
     implement,
-    /A corrective phase runs only when the failed report records `loop_back` 1 or 2, or after a fix decision recorded in `workstream\.md`/,
+    /A corrective phase runs only when the failed report records `loop_back` 1 or 2, or after a fix decision that answers the latest decision request/,
   );
   assert.match(implement, /At loop-back 3 or later, Verify has raised a decision request and the workstream waits, `blocked`, for the decision owner/);
-  assert.match(implement, /Complete Verify is the full Verify run; after a loop-back, its review is usually a delta review of the corrective commits, and Verify decides the review kind/);
+  assert.match(implement, /Complete Verify means every Verify step; Verify chooses the review kind/);
+  assert.doesNotMatch(implement, /full Verify run/);
   // A session resuming a blocked workstream goes to Verify's resume section first.
   assert.match(implement, /If `workstream\.md` is blocked on a decision request, follow the resume section of `\.\.\/verify\/SKILL\.md` first/);
   assert.match(
@@ -606,4 +607,107 @@ test("Implement runs a corrective phase only within the loop-back schedule and t
   );
   // The pinned corrective-phase sentence still stands on its own.
   assertCorrectivePhaseContract(implement);
+});
+
+// A decision unblocks only the request it answers; an older decision does not count (CR-101).
+const assertDecisionAnswersRequestContract = (verify, template, implement) => {
+  assert.match(verify, /Record the request's ISO timestamp, the report's timestamp, in `workstream\.md` and on the ticket/);
+  assert.match(
+    verify,
+    /Accept only a decision recorded after the request's timestamp that names the request it answers\. An older decision on the ticket or in `workstream\.md` does not count, even a fix\./,
+  );
+  assert.match(verify, /the record names the request it answers/);
+  assert.match(template, /^- Decision request: [^\n]*requested at `\{ISO timestamp, also recorded in workstream\.md and on the ticket\}`/m);
+  assert.match(template, /^- Decision basis: [^\n]*naming the decision request it answers/m);
+  assertPositiveClause(
+    implement,
+    /or after a fix decision that answers the latest decision request/,
+    /or after a fix decision recorded in `workstream\.md`/,
+  );
+};
+
+test("a stale decision does not unblock a later decision request", async () => {
+  const [verify, template, implement] = await Promise.all([
+    read("skills/verify/SKILL.md"),
+    read("skills/verify/templates/validation.md"),
+    read("skills/implement/SKILL.md"),
+  ]);
+  assertDecisionAnswersRequestContract(verify, template, implement);
+
+  const sentence = "Accept only a decision recorded after the request's timestamp that names the request it answers. ";
+  const mutants = [
+    [verify.replace(sentence, ""), template, implement],
+    [verify.replace("does not count, even a fix", "counts"), template, implement],
+    [verify, template.replace(", requested at `{ISO timestamp, also recorded in workstream.md and on the ticket}`", ""), implement],
+    [verify, template, implement.replace("that answers the latest decision request", "recorded in `workstream.md`")],
+  ];
+  for (const mutant of mutants) {
+    assert.ok(mutant.some((document, index) => document !== [verify, template, implement][index]));
+    assert.throws(() => assertDecisionAnswersRequestContract(...mutant));
+  }
+});
+
+test("each escalation blocks with its own key and unblocks with the matching key", async () => {
+  const verify = await read("skills/verify/SKILL.md");
+  const assertKeys = (document) => {
+    assert.match(
+      document,
+      /Record `stage-blocked` through `myflow journal` with `--block-id decision-request` and this escalation's own idempotency key, `decision-request-<report timestamp>`/,
+    );
+    assert.match(document, /Each escalation uses its own key; a reused key records nothing/);
+    assert.match(document, /Record `stage-unblocked` with `--block-id decision-request`, the key `decision-request-<report timestamp>-done`/);
+  };
+  assertKeys(verify);
+  const mutant = verify.replace(" and this escalation's own idempotency key, `decision-request-<report timestamp>`", "");
+  assert.notEqual(mutant, verify);
+  assert.throws(() => assertKeys(mutant));
+});
+
+// A cut changes the criteria, so it starts a new chain with a full review; only a defer re-gates (CR-102, SF-101).
+const assertCutStartsOverContract = (verify) => {
+  assert.match(verify, /A cut changes the criteria, so the next Verify after a cut runs a full review against the current plan/);
+  assert.match(
+    verify,
+    /Cut: a Scope correction that removes or narrows the affected criterion\. The criteria change, so the next Verify runs a full review against the current plan and starts a new review chain, even when the cut changes no code\./,
+  );
+  assert.match(verify, /Only a defer gates the last review again/);
+  assert.doesNotMatch(verify, /other than by a cut/);
+  assert.doesNotMatch(verify, /cut[^.\n]*follows the defer path/i);
+};
+
+test("a cut triggers a full review and no longer follows the defer path", async () => {
+  const verify = await read("skills/verify/SKILL.md");
+  assertCutStartsOverContract(verify);
+
+  const mutants = [
+    verify.replace(
+      "changed since the last full review. Only",
+      "changed since the last full review, other than by a cut that changes no code. Only",
+    ),
+    verify.replace("even when the cut changes no code.", "even when the cut changes no code. A cut that changes no code then follows the defer path."),
+    verify.replace("A cut changes the criteria, so the next Verify after a cut runs a full review against the current plan. ", ""),
+  ];
+  for (const mutant of mutants) {
+    assert.notEqual(mutant, verify);
+    assert.throws(() => assertCutStartsOverContract(mutant));
+  }
+});
+
+test("only a Plan or Scope correction changes the plan for the review kind", async () => {
+  const verify = await read("skills/verify/SKILL.md");
+  assert.match(
+    verify,
+    /Only a Plan or Scope correction changes them; a checkpoint or corrective-phase update to the plan file does not/,
+  );
+});
+
+test("Verify chooses the review kind before it runs code-review, and resumes a blocked workstream first", async () => {
+  const verify = await read("skills/verify/SKILL.md");
+  const choose = verify.indexOf("Before running code-review, work out the loop-back number (see Corrective loops) and choose the review kind.");
+  const run = verify.indexOf("Resolve `../code-review/SKILL.md` relative to this installed `skills/verify/SKILL.md`");
+  assert.ok(choose > 0 && run > choose, "the review kind is chosen before code-review runs");
+
+  const resume = verify.indexOf("If `workstream.md` is blocked on a decision request, go to Resume after a decision request first, before the On-entry command below.");
+  const onEntry = verify.indexOf("- On entry: `enter --stage Verify");
+  assert.ok(resume > 0 && onEntry > resume, "a blocked workstream resumes before the On-entry command");
 });

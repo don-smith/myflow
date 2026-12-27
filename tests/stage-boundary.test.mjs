@@ -1081,3 +1081,32 @@ test("a decision request keeps Verify blocked until resume unblocks, exits, and 
   const verify = state.attempts.filter(({ canonicalStage }) => canonicalStage === "Verify").at(-1);
   assert.equal(verify.terminalReason, "superseded");
 });
+
+test("each escalation needs its own stage-blocked key; a reused key records nothing", async (t) => {
+  const c = await fixture({ remote: false });
+  t.after(() => rm(c.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
+  const journal = new URL("../skills/myflow/scripts/lifecycle-journal.mjs", import.meta.url).pathname;
+  const record = (kind, key, ...extra) => execFile(process.execPath, [journal, kind, "--workstream-id", WORKSTREAM,
+    "--repository-root", c.repo, "--stage", "Verify", "--activity", "verification", "--source", "verify",
+    "--idempotency-key", key, "--block-id", "decision-request", ...extra], { env: c.env });
+  const blockId = async () => (await validateLifecycleJournal(c.journalPath)).state.currentBlockId;
+  await journeyToVerify(c);
+
+  // First escalation, then a defer decision that answers it.
+  await record("stage-blocked", "decision-request-20261227T180000Z", "--reason", "Waiting on the decision owner");
+  assert.equal(await blockId(), "decision-request");
+  await record("stage-unblocked", "decision-request-20261227T180000Z-done");
+  assert.equal(await blockId(), null);
+
+  // A second escalation that reuses the first key records nothing, so the workstream is not blocked.
+  await record("stage-blocked", "decision-request-20261227T180000Z", "--reason", "Waiting on the decision owner");
+  assert.equal(await blockId(), null, "a reused key is a duplicate and does not block");
+
+  // Its own key blocks again, and the matching key unblocks it.
+  await record("stage-blocked", "decision-request-20261227T190000Z", "--reason", "Waiting on the decision owner");
+  assert.equal(await blockId(), "decision-request");
+  await record("stage-unblocked", "decision-request-20261227T190000Z-done");
+  const result = await validateLifecycleJournal(c.journalPath);
+  assert.equal(result.valid, true, JSON.stringify(result.errors));
+  assert.equal(result.state.currentBlockId, null);
+});

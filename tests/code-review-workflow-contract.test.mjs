@@ -272,7 +272,10 @@ test("severity gating and independent verification reject explicit negation", as
   assertIndependentVerificationContract(skill);
 
   const mutants = [
-    skill.replace("confirmed P0/P1 with a trace → **fail**", "confirmed P0/P1 with a trace do not fail"),
+    skill.replace(
+      "confirmed P0/P1 with a trace (from loop-back 2 on, with executed evidence and a root-cause tag) → **fail**",
+      "confirmed P0/P1 with a trace do not fail",
+    ),
     skill.replace(
       /Send provisional P0\/P1 claims to a separate fresh-context verifier for independent verification\./,
       "Do not require provisional P0/P1 claims to receive independent verification.",
@@ -543,4 +546,34 @@ test("from loop-back 2 on, a traced finding blocks only with executed evidence a
   assert.match(template, /^- \*\*Executed evidence:\*\*[^\n]*loop-back 2/m);
   // The bar adds a clause; the traced gate itself is unchanged.
   assertTracedGateContract(skill);
+});
+
+// At loop-back 2 and later, the fail rule itself carries the evidence bar, and the template's gate basis says so (CR-105).
+test("the fail rule carries the loop-back 2 bar and the gate basis lists its exceptions", async () => {
+  const [skill, template] = await Promise.all([
+    read("skills/code-review/SKILL.md"),
+    read("skills/code-review/templates/review.md"),
+  ]);
+  const assertPrecedence = (skillText, templateText) => {
+    assert.match(
+      skillText,
+      /^- confirmed P0\/P1 with a trace \(from loop-back 2 on, with executed evidence and a root-cause tag\) → \*\*fail\*\*;$/m,
+    );
+    assert.match(
+      templateText,
+      /^- Gate basis: confirmed P0\/P1 with a trace produces `fail`, from loop-back 2 on only with executed evidence and a root-cause tag; an earlier blocking finding still `open` blocks under the same loop-back bar; a finding a recorded decision defers is `deferred`, which does not block;/m,
+    );
+  };
+  assertPrecedence(skill, template);
+  assertTracedGateContract(template);
+
+  const mutants = [
+    [skill.replace(" (from loop-back 2 on, with executed evidence and a root-cause tag)", ""), template],
+    [skill, template.replace(", from loop-back 2 on only with executed evidence and a root-cause tag", "")],
+    [skill, template.replace(" an earlier blocking finding still `open` blocks under the same loop-back bar;", "")],
+  ];
+  for (const [mutantSkill, mutantTemplate] of mutants) {
+    assert.ok(mutantSkill !== skill || mutantTemplate !== template);
+    assert.throws(() => assertPrecedence(mutantSkill, mutantTemplate));
+  }
 });

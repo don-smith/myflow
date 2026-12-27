@@ -33,6 +33,8 @@ const assertReviewChainContract = (close) => {
   assert.match(close, /together their scopes cover the exact implementation scope in the final Verify report, its `Implementation scope`/i);
   assert.match(close, /Earlier links may fail; the last review in the chain passes, or its only remaining blockers are deferred by a recorded decision that the final Verify report cites/);
   assert.match(close, /resolved commit set to match for each link/i);
+  // A failing last link still closes when it meets the defer rule (CR-106).
+  assert.match(close, /in a chain, failing applies to the last link unless it meets the defer rule/);
   assert.match(
     close,
     /A chain whose scopes do not cover the implementation scope, or whose last review neither passes nor meets that defer rule, also prevents Close/,
@@ -58,6 +60,7 @@ test("Close accepts a covering chain with failed earlier links and rejects one t
     close.replace("Earlier links may fail; ", ""),
     close.replace("deferred by a recorded decision that the final Verify report cites", "deferred"),
     close.replace("A blocked review is never a link. ", ""),
+    close.replace("failing applies to the last link unless it meets the defer rule", "failing applies to the last link"),
   ];
   for (const mutant of mutants) {
     assert.notEqual(mutant, close);

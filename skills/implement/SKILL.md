@@ -17,7 +17,7 @@ Execute only an accepted plan. The orchestrator works autonomously through every
 
 When failed Verify returns an implementation defect after all original phases are complete, create one bounded corrective phase from the linked findings. A fresh-context implementation subagent owns the corrective phase. The parent delegates it fresh; after the corrective phase is green, commit it, update the plan and workstream checkpoints, and immediately rerun complete Verify.
 
-A corrective phase runs only when the failed report records `loop_back` 1 or 2, or after a fix decision recorded in `workstream.md`. At loop-back 3 or later, Verify has raised a decision request and the workstream waits, `blocked`, for the decision owner. Complete Verify is the full Verify run; after a loop-back, its review is usually a delta review of the corrective commits, and Verify decides the review kind.
+A corrective phase runs only when the failed report records `loop_back` 1 or 2, or after a fix decision that answers the latest decision request. At loop-back 3 or later, Verify has raised a decision request and the workstream waits, `blocked`, for the decision owner. Complete Verify means every Verify step; Verify chooses the review kind.
 
 ## Per-phase delegation loop
 

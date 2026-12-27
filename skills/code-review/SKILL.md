@@ -65,7 +65,7 @@ From loop-back 2 on, a traced finding, new or `open`, also needs executed eviden
 
 ## Gate and persist
 
-- confirmed P0/P1 with a trace → **fail**;
+- confirmed P0/P1 with a trace (from loop-back 2 on, with executed evidence and a root-cause tag) → **fail**;
 - confirmed P0/P1 with `Trace: none` → **follow-up**, which does not block;
 - from loop-back 2 on, a traced finding without executed evidence and a root-cause tag → **follow-up**, which does not block;
 - an earlier blocking finding recorded as `open` → **fail**, under the same loop-back bar;
