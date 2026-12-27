@@ -27,7 +27,7 @@ Launch exactly three required fresh-context reviewers in parallel:
 
 - **Correctness and Risk:** trace behavior through callers, tests, boundaries, regressions, and failure paths. Add security checks when trust, auth, permissions, secrets, input, or sensitive data change. Add dependency checks when manifests, locks, imports, versions, or external APIs change.
 - **Standards and Maintainability:** apply mapped rules, then inspect clarity, duplication, coupling, needless generality, tests, and maintainability. Repository rules override generic heuristics.
-- **Spec Fidelity:** compare every acceptance criterion, every phase outcome, and every exclusion, plus each requested behavior in the accepted plan, with the implementation; identify omissions, wrong behavior, and scope creep.
+- **Spec Fidelity:** compare every acceptance criterion, every phase outcome, and every exclusion, plus each requested behavior in the accepted plan, with the implementation; identify omissions, wrong behavior, and scope creep. Explicitly deferred items count as exclusions: building one is scope creep, which blocks only through a trace of its own.
 
 Fresh context and parallelism follow `../myflow/references/capabilities.md`. Run the three lanes in parallel when the host supports it, otherwise one after another with the same scope each. When subagents are unavailable, run each lane as a fresh session whose input is the scope spec, the complete manifest, the patch evidence, the accepted plan, and the mapped sources. A missing subagent facility never blocks the review; it only changes how each lane is run.
 
@@ -51,11 +51,13 @@ Retain only actionable findings. Assign a stable ID (`CR-001`, `SM-001`, or `SF-
 
 Every P0/P1 finding also carries `Trace:`, the commitment it breaks. Use exactly one value:
 
-- `must-criterion <ref>`: a Must acceptance criterion. Until acceptance criteria are tiered, every criterion counts as Must.
+- `must-criterion <ref>`: a Must acceptance criterion, cited by its alignment ID, such as `M2`. When an alignment does not tier its criteria, every criterion counts as Must.
 - `adr <ref>`: an architecture decision record.
 - `architectural-rule <source>`: an architectural rule in a mapped or linked source.
 - `golden-path <correctness|data-integrity|security>`: a correctness, data-integrity, or security failure on the golden path. A severe security or data-loss risk counts even when it is uncommon.
 - `none`: none of the above.
+
+A missed Should criterion is never a `must-criterion` trace. Unless another trace holds on its own, it takes `Trace: none` and is a follow-up that does not block.
 
 Every retained finding needs its stable ID, P0/P1/P2, failure mechanism, affected behavior or requirement, smallest fix, and source lane. A P0/P1 finding also needs its trace. For an implementation defect, cite changed `file:line` plus a verbatim quote. For an omission, cite the accepted plan or spec `path:line` with a verbatim quote and the nearest expected implementation seam. Changed-code evidence is required only when related code exists.
 

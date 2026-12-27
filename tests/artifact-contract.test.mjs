@@ -76,6 +76,62 @@ test("scope establishes a workstream and selects rather than forces specialists"
   assert.match(alignment, /Selected Specialists/);
 });
 
+test("scope sorts acceptance criteria into Must, Should and Explicitly deferred tiers", async () => {
+  const [scope, alignment] = await Promise.all([
+    read("skills/scope/SKILL.md"),
+    read("skills/scope/templates/alignment.md"),
+  ]);
+
+  assert.match(scope, /acceptance criteria, sorted into Must, Should, and Explicitly deferred tiers/);
+  assert.match(scope, /\*\*Must\*\* criteria \(`M1`, `M2`, …\)/);
+  assert.match(scope, /\*\*Should\*\* criteria \(`S1`, `S2`, …\)/);
+  assert.match(scope, /\*\*Explicitly deferred\*\* items[^\n]*carry no ID[^\n]*destination: a ticket, or `none yet`/);
+  assert.match(scope, /A non-goal is never part of this work/);
+  assert.match(scope, /The tiers only sort the criteria; they add no step and no gate/);
+  assert.match(scope, /optional one-line appetite/i);
+  assert.match(
+    scope,
+    /must include:[^\n]*acceptance criteria in Must, Should, and Explicitly deferred tiers, optional appetite/,
+  );
+
+  assert.match(alignment, /## Non-Goals\n\n\{Never part of this work\}/);
+  for (const heading of [/^### Must$/m, /^### Should$/m, /^### Explicitly deferred$/m, /^## Appetite$/m]) {
+    assert.match(alignment, heading);
+  }
+  assert.match(alignment, /^- \[ \] M1 — /m);
+  assert.match(alignment, /^- \[ \] S1 — /m);
+  assert.match(alignment, /^- \{Wanted later[^\n]*\} — \{ticket reference, or `none yet`\}$/m);
+  assert.match(alignment, /## Appetite\n\n\{Optional, one line/);
+  const criteria = alignment.indexOf("## Acceptance Criteria");
+  const appetite = alignment.indexOf("## Appetite");
+  const classification = alignment.indexOf("## Classification and Risk");
+  assert.ok(criteria > 0 && appetite > criteria && classification > appetite, "Appetite follows Acceptance Criteria");
+  assert.match(alignment, /tiered acceptance criteria/);
+});
+
+test("plan carries tiers into the verification map and returns a tier change to Scope", async () => {
+  const [plan, lightweight, full] = await Promise.all([
+    read("skills/plan/SKILL.md"),
+    read("skills/myflow/templates/lightweight-plan.md"),
+    read("skills/plan/templates/full-plan.md"),
+  ]);
+
+  assert.match(plan, /Carry each acceptance criterion's tier from Scope/);
+  assert.match(plan, /Must criteria are blocking/);
+  assert.match(plan, /Should criteria are mapped and checked, but they do not block/);
+  assert.match(plan, /List Explicitly deferred items under Explicit Exclusions with their destination; do not map them as work/);
+  assert.match(plan, /When the alignment does not tier its criteria, every criterion is Must/);
+  assert.match(plan, /Plan does not change a tier\. A tier change is a changed acceptance criterion and returns to Scope/);
+  assert.match(plan, /Outcome or acceptance criterion changed, including a criterion's tier → return to Scope/);
+
+  for (const template of [lightweight, full]) {
+    assert.match(template, /^\| Tier \| Acceptance criterion \|/m);
+    assert.match(template, /^\| \{Must \| Should\} \| \{criterion ID\} \|/m);
+    assert.match(template, /^- \{Explicitly deferred item\} — Explicitly deferred, \{ticket reference, or `none yet`\}$/m);
+    assert.match(template, /^- \[ \] M1 — /m);
+  }
+});
+
 test("research, design, and plan implement the optional-specialist and planning handoff", async () => {
   const [research, design, plan, researchTemplate, designTemplate, fullPlanTemplate] =
     await Promise.all([

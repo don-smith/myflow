@@ -15,9 +15,10 @@ related_artifacts: []
 
 ## Outcome and Acceptance Criteria
 
-{Link or restate the outcome-level acceptance criteria from Scope.}
+{Link or restate the outcome-level acceptance criteria from Scope, with their tiers. Plan does not change a tier.}
 
-- [ ] {Observable outcome}
+- [ ] M1 — {Must: observable outcome}
+- [ ] S1 — {Should: observable outcome}
 
 ## Design Disposition
 
@@ -38,12 +39,13 @@ related_artifacts: []
 
 ## Verification Map
 
-| Acceptance criterion | Observable behavior or seam | Verification | Status |
-|---|---|---|---|
-| {criterion} | {behavior/seam} | `{test, command, or manual step}` | planned |
+| Tier | Acceptance criterion | Observable behavior or seam | Verification | Status |
+|---|---|---|---|---|
+| {Must | Should} | {criterion ID} | {behavior/seam} | `{test, command, or manual step}` | planned |
 
 ### Explicit Exclusions
 
+- {Explicitly deferred item} — Explicitly deferred, {ticket reference, or `none yet`}
 - {Criterion or risk not tested} — {reason and follow-up, or `None`}
 
 ## Commit Strategy

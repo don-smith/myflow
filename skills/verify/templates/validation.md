@@ -24,9 +24,11 @@ Apply this mapping exactly: confirmed P0/P1 with a trace produces validation ver
 
 ## Criterion Coverage
 
-| Acceptance criterion | Evidence / seam | Result |
-|---|---|---|
-| {criterion} | {command, inspection, or explicit exclusion} | {pass | fail | pending} |
+A failing Should criterion is a follow-up, not a blocker.
+
+| Tier | Acceptance criterion | Evidence / seam | Result |
+|---|---|---|---|
+| {Must | Should} | {criterion ID} | {command, inspection, or explicit exclusion} | {pass | fail | pending} |
 
 ## Automated Evidence
 

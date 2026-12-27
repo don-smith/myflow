@@ -30,7 +30,7 @@ Record `verification-completed` with its actual status, and any real wait with `
 
 ## Verify
 
-- Use the plan's verification map and run its phase-defined automated commands as written. For each planned slice, inspect its Plan and Implement evidence and fresh Verify result. Record which cumulative checks apply to the accepted outcome and their actual results; do not carry a first slice's pass into a later slice. Report unresolved observations to Close without calling them resolved.
+- Use the plan's verification map and run its phase-defined automated commands as written. For each planned slice, inspect its Plan and Implement evidence and fresh Verify result. Record which cumulative checks apply to the accepted outcome and their actual results; do not carry a first slice's pass into a later slice. Report unresolved observations to Close without calling them resolved. A failing Should criterion is a follow-up, not a blocker.
 - Inspect each completed phase against its outcome, commit/checkpoint evidence, deviations, and acceptance-criterion seam.
 - Resolve the exact implementation scope from every phase and corrective-phase commit hash. When those commits are contiguous, use an exact implementation range: normally the base is the first implementation commit's parent and the head is the final implementation commit, producing `base..head`; if the first implementation commit has no parent, use `empty-tree..<final implementation commit>`. When an unrelated commit is interleaved, pass the ordered implementation commit IDs as an explicit comma-separated commit list so only named commits are reviewed. Confirm and record the exact scope spec as the report's `Implementation scope`; do not substitute an inferred branch comparison.
 - Before running code-review, work out the loop-back number (see Corrective loops) and choose the review kind. The loop-back number decides the bar, not the review kind. Choose the review kind:
@@ -69,7 +69,7 @@ Act on the decision:
 
 - Fix: return the work to the owning stage the decision names or implies, through the normal correction route: Implement for a defect, Plan/planning or Plan/design for a plan or architecture cause, Scope for a changed criterion. The recorded fix decision resets the loop-back count to 0, so the fix gets the full schedule again. A third failure after it escalates again.
 - Defer: each open finding becomes a ticket, or keeps the ticket it has. When no implementation commits follow the last review that was not blocked, run no empty delta review: gate that review's findings again with the recorded decision, recording each deferred finding as `deferred`. A fresh Verify treats those findings as follow-ups and may `pass`, citing the decision as its basis.
-- Cut: a Scope correction that removes or narrows the affected criterion. The criteria change, so the next Verify runs a full review against the current plan and starts a new review chain, even when the cut changes no code.
+- Cut: a Scope correction that removes or narrows the affected criterion. The criteria change, so the next Verify runs a full review against the current plan and starts a new review chain, even when the cut changes no code. A cut may also move a Must criterion to Should or Explicitly deferred; that is still a Scope correction and starts a new review chain.
 
 Running out of loop-backs never produces `pass` on its own. Only a recorded decision unblocks the workstream. Frequent escalations are a signal to improve the skills, the guidance, or the architecture, not a normal path.
 

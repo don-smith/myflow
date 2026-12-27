@@ -25,11 +25,27 @@ suggested_next_action: "{skill and artifact path}"
 
 ## Non-Goals
 
+{Never part of this work}
+
 - {Explicitly out of scope}
 
 ## Acceptance Criteria
 
-- [ ] {Concrete, observable outcome-level check}
+### Must
+
+- [ ] M1 — {Concrete, observable outcome-level check; a miss blocks Verify}
+
+### Should
+
+- [ ] S1 — {Wanted, observable outcome; a miss is a follow-up}
+
+### Explicitly deferred
+
+- {Wanted later, not in this work} — {ticket reference, or `none yet`}
+
+## Appetite
+
+{Optional, one line: how much this iteration takes on. Delete this section when not needed.}
 
 ## Classification and Risk
 
@@ -80,7 +96,7 @@ Rationale: {why this is the next safe action}
 
 ### Completed
 
-- {Alignment outcome, acceptance criteria, risk, and depth are settled}
+- {Alignment outcome, tiered acceptance criteria, risk, and depth are settled}
 
 ### Decisions
 

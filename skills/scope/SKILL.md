@@ -53,11 +53,19 @@ Ask focused questions until the work has, at minimum:
 
 - intent and beneficiary;
 - desired outcome and explicit non-goals;
-- concrete, outcome-level acceptance criteria;
+- concrete, outcome-level acceptance criteria, sorted into Must, Should, and Explicitly deferred tiers;
 - constraints and material risks; and
 - enough information to choose a workflow depth and next action.
 
 Acceptance criteria must be observable but normally do not name files, test names, commands, or a technical design. Plan later owns those details in its verification map.
+
+Sort the acceptance criteria into three tiers:
+
+- **Must** criteria (`M1`, `M2`, …) are what the work answers to. Only a missed Must criterion can block Verify.
+- **Should** criteria (`S1`, `S2`, …) are wanted, and Verify checks them. A missed Should criterion is a follow-up.
+- **Explicitly deferred** items are wanted later, not in this work. They carry no ID, and each names its destination: a ticket, or `none yet`.
+
+Non-goals stay a separate list. A non-goal is never part of this work; an Explicitly deferred item is wanted later. The tiers only sort the criteria; they add no step and no gate. Scope may also record an optional one-line appetite that bounds this iteration, such as "first iteration: happy path and data integrity; concurrency and recovery are out."
 
 ## 3. Establish the workstream and checkout path
 
@@ -123,7 +131,7 @@ For a non-trivial workstream:
 3. Fill the common checkpoint and rehydration information using `skills/myflow/templates/stage-context-checkpoint.md`.
 4. Update `workstream.md` so Scope is `ready` or `blocked`, it identifies the alignment artifact as authoritative, and it records the selected next action.
 
-The alignment artifact must include: intent, desired outcome, non-goals, acceptance criteria, optional Flow Item type, risk level/triggers, classification, selected depth, decisions/provenance, open questions, selected specialists, and suggested next action.
+The alignment artifact must include: intent, desired outcome, non-goals, acceptance criteria in Must, Should, and Explicitly deferred tiers, optional appetite, optional Flow Item type, risk level/triggers, classification, selected depth, decisions/provenance, open questions, selected specialists, and suggested next action.
 
 ## Stage boundary
 

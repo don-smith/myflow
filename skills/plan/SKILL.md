@@ -43,7 +43,12 @@ If Plan discovers that a supposedly lightweight change needs a new seam, public 
    - automated success criteria and required repository checks;
    - manual verification criteria, owner, or an explicit `not required` statement; and
    - a boundary that permits one atomic commit after automated criteria are green.
-4. Build the verification map. Connect every applicable acceptance criterion to observable behavior or seam, test level, test location/name or command, and status. List intentional exclusions with a reason and follow-up.
+4. Build the verification map. Connect every applicable acceptance criterion to observable behavior or seam, test level, test location/name or command, and status. List intentional exclusions with a reason and follow-up. Carry each acceptance criterion's tier from Scope:
+   - Must criteria are blocking.
+   - Should criteria are mapped and checked, but they do not block.
+   - List Explicitly deferred items under Explicit Exclusions with their destination; do not map them as work.
+
+   When the alignment does not tier its criteria, every criterion is Must. Plan does not change a tier. A tier change is a changed acceptance criterion and returns to Scope.
 5. Include repository-map delivery constraints: branch/integration policy, required checks, documentation, migration, and manual-verification policy where applicable.
 6. Resolve all material questions before marking the plan `ready`.
 7. Write the plan under:
@@ -78,7 +83,7 @@ Planning review checks that the plan faithfully realizes Scope/design decisions,
 - Implementation gap → return to Implement, then re-Verify.
 - Incorrect or unexecutable plan → return to Plan.
 - Architectural decision changed → return to Design.
-- Outcome or acceptance criterion changed → return to Scope.
+- Outcome or acceptance criterion changed, including a criterion's tier → return to Scope.
 
 ## Guardrails
 

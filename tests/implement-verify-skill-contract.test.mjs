@@ -711,3 +711,21 @@ test("Verify chooses the review kind before it runs code-review, and resumes a b
   const onEntry = verify.indexOf("- On entry: `enter --stage Verify");
   assert.ok(resume > 0 && onEntry > resume, "a blocked workstream resumes before the On-entry command");
 });
+
+test("Verify treats a failing Should criterion as a follow-up and lets a cut move a Must down a tier", async () => {
+  const [verify, template] = await Promise.all([
+    read("skills/verify/SKILL.md"),
+    read("skills/verify/templates/validation.md"),
+  ]);
+
+  assert.match(verify, /Use the plan's verification map[^\n]*A failing Should criterion is a follow-up, not a blocker\./);
+  assert.match(
+    verify,
+    /Cut: a Scope correction[^\n]*A cut may also move a Must criterion to Should or Explicitly deferred; that is still a Scope correction and starts a new review chain\./,
+  );
+  // Verify's `deferred` finding status is not Scope's Explicitly deferred tier.
+  assert.doesNotMatch(verify, /Defer:[^\n]*Explicitly deferred/);
+  assert.match(template, /^\| Tier \| Acceptance criterion \| Evidence \/ seam \| Result \|$/m);
+  assert.match(template, /^\| \{Must \| Should\} \| \{criterion ID\} \|/m);
+  assert.match(template, /A failing Should criterion is a follow-up, not a blocker\./);
+});

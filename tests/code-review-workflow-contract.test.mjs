@@ -435,7 +435,8 @@ test("P0/P1 findings carry a trace that the verifier confirms", async () => {
   for (const document of [skill, template]) assertTraceFieldContract(document);
   assert.match(template, /^- \*\*Trace:\*\*[^\n]*required for P0\/P1/m);
   assert.match(template, /\| Confirmed trace \|/);
-  assert.match(skill, /Until acceptance criteria are tiered, every criterion counts as Must/i);
+  assert.match(skill, /When an alignment does not tier its criteria, every criterion counts as Must/);
+  assert.doesNotMatch(skill, /Until acceptance criteria are tiered/i);
   assert.match(skill, /severe security or data-loss risk[^.]*even when it is uncommon/i);
   assert.match(skill, /verifier[\s\S]*?checks the trace[^.]*records the trace it confirms[^.]*`none`/i);
   assert.match(skill, /Do not change severity merely to alter the gate/i);
@@ -575,5 +576,37 @@ test("the fail rule carries the loop-back 2 bar and the gate basis lists its exc
   for (const [mutantSkill, mutantTemplate] of mutants) {
     assert.ok(mutantSkill !== skill || mutantTemplate !== template);
     assert.throws(() => assertPrecedence(mutantSkill, mutantTemplate));
+  }
+});
+
+// Only a Must criterion is a `must-criterion` trace; a missed Should criterion never blocks on its own (MF-3).
+const assertShouldNeverBlocksContract = (skill) => {
+  assert.match(skill, /- `must-criterion <ref>`: a Must acceptance criterion, cited by its alignment ID, such as `M2`\./);
+  assertPositiveContract(
+    skill,
+    /A missed Should criterion is never a `must-criterion` trace\. Unless another trace holds on its own, it takes `Trace: none` and is a follow-up that does not block\./,
+    /Should criterion[^.\n]*(?:counts as Must|is a `must-criterion` trace|blocks|→ \*\*fail\*\*)/i,
+  );
+  assert.match(skill, /When an alignment does not tier its criteria, every criterion counts as Must/);
+  assert.match(
+    skill,
+    /Spec Fidelity[^\n]*every acceptance criterion, every phase outcome, and every exclusion[^\n]*Explicitly deferred items count as exclusions: building one is scope creep, which blocks only through a trace of its own/,
+  );
+};
+
+test("a missed Should criterion is a follow-up and untiered criteria count as Must", async () => {
+  const skill = await read("skills/code-review/SKILL.md");
+  assertShouldNeverBlocksContract(skill);
+
+  const mutants = [
+    skill.replace("is never a `must-criterion` trace", "counts as Must"),
+    skill.replace("it takes `Trace: none` and is a follow-up that does not block", "it takes `must-criterion` and blocks"),
+    skill.replace("When an alignment does not tier its criteria, every criterion", "Every Must criterion"),
+    skill.replace("cited by its alignment ID, such as `M2`", "cited by any criterion"),
+    skill.replace("Explicitly deferred items count as exclusions: building one is scope creep, which blocks only through a trace of its own", "Explicitly deferred items are ignored"),
+  ];
+  for (const mutant of mutants) {
+    assert.notEqual(mutant, skill);
+    assert.throws(() => assertShouldNeverBlocksContract(mutant));
   }
 });
