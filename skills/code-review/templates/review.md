@@ -58,6 +58,7 @@ Repeat this block for each retained finding; write `None` when there are no find
 - **Nearest expected implementation seam:** `{path:line or path, required for omission}`
 - **Changed file:line:** `{path:line, required when related code exists}`
 - **Changed-code quote:** `{verbatim changed code, required when related code exists}`
+- **Trace:** `{must-criterion <ref> | adr <ref> | architectural-rule <source> | golden-path <correctness | data-integrity | security> | none}`, required for P0/P1
 - **Failure mechanism:** {how the defect or omission occurs}
 - **Affected behavior or requirement:** {observable impact or accepted-plan citation}
 - **Smallest fix:** {minimal corrective action}
@@ -65,11 +66,11 @@ Repeat this block for each retained finding; write `None` when there are no find
 
 ## Finding verification
 
-Record the run ID and agent identity actually used for independent P0/P1 verification.
+Record the run ID and agent identity actually used for independent P0/P1 verification. The verifier confirms the trace along with the mechanism, and records `none` when the cited trace does not hold.
 
-| Stable ID (P0/P1) | Run ID | Agent identity | Result | Independent evidence from code and callers |
-|---|---|---|---|---|
-| `{ID}` | {actual run ID} | {actual agent identity} | {confirmed / falsified / inconclusive} | {evidence} |
+| Stable ID (P0/P1) | Run ID | Agent identity | Result | Confirmed trace | Independent evidence from code and callers |
+|---|---|---|---|---|---|
+| `{ID}` | {actual run ID} | {actual agent identity} | {confirmed / falsified / inconclusive} | `{trace or none}` | {evidence} |
 
 Falsified claims are dropped from retained findings. Inconclusive P0/P1 claims block the review.
 
@@ -77,9 +78,10 @@ Falsified claims are dropped from retained findings. Inconclusive P0/P1 claims b
 
 **Review verdict:** `{pass | fail | blocked}`
 
-- Confirmed P0: {N}
-- Confirmed P1: {N}
+- Confirmed P0 with a trace: {N}
+- Confirmed P1 with a trace: {N}
+- Follow-up P0/P1 (`Trace: none`): {N}; does not block
 - Retained P2: {N}; does not block
 - Missing mandatory evidence: {none or list}
-- Gate basis: confirmed P0/P1 produces `fail`; missing mandatory evidence, incomplete scope, required fresh review unavailable, or inconclusive verification produces `blocked`; otherwise `pass`.
+- Gate basis: confirmed P0/P1 with a trace produces `fail`; confirmed P0/P1 with `Trace: none` is a follow-up, which does not block; missing mandatory evidence, incomplete scope, required fresh review unavailable, or inconclusive verification produces `blocked`; otherwise `pass`.
 - Validation report link: `{path to report, or pending path for Validate to fill}`

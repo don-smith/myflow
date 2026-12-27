@@ -12,7 +12,7 @@ implementation_checkpoint: {checkpoint path or plan state}
 
 # Validation: {workstream title}
 
-Apply this mapping exactly: confirmed P0/P1 produces validation verdict `fail`; missing mandatory scope or evidence, unavailable lane, or inconclusive verifier produces validation verdict `blocked`. Frontmatter status is `ready` only for `pass` and `blocked` for `fail` or `blocked`.
+Apply this mapping exactly: confirmed P0/P1 with a trace produces validation verdict `fail`; confirmed P0/P1 with `Trace: none` is a follow-up, which does not block; missing mandatory scope or evidence, unavailable lane, or inconclusive verifier produces validation verdict `blocked`. Frontmatter status is `ready` only for `pass` and `blocked` for `fail` or `blocked`.
 
 ## Verdict
 
@@ -42,8 +42,18 @@ Apply this mapping exactly: confirmed P0/P1 produces validation verdict `fail`; 
 - Correctness and Risk: `{complete | blocked}` — {evidence}
 - Standards and Maintainability: `{complete | blocked}` — {evidence or documented standards unavailable}
 - Spec Fidelity: `{complete | blocked}` — {accepted-plan evidence}
-- Confirmed P0/P1: `{count}` — {finding IDs or none}
+- Confirmed P0/P1 with a trace: `{count}` — {finding IDs and traces, or none}
+- Follow-up P0/P1 (`Trace: none`): `{count}` — {finding IDs or none; non-blocking}
 - Retained P2: `{count}` — {finding IDs or none; non-blocking}
+
+## Follow-ups
+
+Verify files these in the tracker the repository map names. Each ticket links back to the workstream.
+
+- Tracker: `{tracker from the repository map}` or `no tracker is mapped`
+- Follow-up P0/P1 tickets, one per finding: {finding ID → ticket reference, or none}
+- Cumulative P2 ticket: `{ticket reference recorded in workstream.md, or none}` — {created or updated; P2 finding IDs added}
+- Without a tracker: {each follow-up listed here with its finding ID and headline}
 
 ## Deviations and Defects
 

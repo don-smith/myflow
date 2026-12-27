@@ -39,14 +39,25 @@ Retain only actionable findings. Assign a stable ID (`CR-001`, `SM-001`, or `SF-
 - **P1:** incorrect behavior, regression, unmet requirement, or material operational/maintenance failure.
 - **P2:** bounded improvement without demonstrated incorrect behavior; P2 does not block.
 
-Every retained finding needs its stable ID, P0/P1/P2, failure mechanism, affected behavior or requirement, smallest fix, and source lane. For an implementation defect, cite changed `file:line` plus a verbatim quote. For an omission, cite the accepted plan or spec `path:line` with a verbatim quote and the nearest expected implementation seam. Changed-code evidence is required only when related code exists.
+Every P0/P1 finding also carries `Trace:`, the commitment it breaks. Use exactly one value:
 
-Send provisional P0/P1 claims to a separate fresh-context verifier for independent verification. Take that fresh context the same way the lanes do. Record the run ID and agent identity actually used for independent P0/P1 verification. It inspects the cited code and callers, establishes the mechanism, and returns `confirmed`, `falsified`, or `inconclusive` with evidence. Drop falsified claims, retain confirmed claims, and block on inconclusive P0/P1 or a verifier that returns no evidence. Do not change severity merely to alter the gate.
+- `must-criterion <ref>`: a Must acceptance criterion. Until acceptance criteria are tiered, every criterion counts as Must.
+- `adr <ref>`: an architecture decision record.
+- `architectural-rule <source>`: an architectural rule in a mapped or linked source.
+- `golden-path <correctness|data-integrity|security>`: a correctness, data-integrity, or security failure on the golden path. A severe security or data-loss risk counts even when it is uncommon.
+- `none`: none of the above.
+
+Every retained finding needs its stable ID, P0/P1/P2, failure mechanism, affected behavior or requirement, smallest fix, and source lane. A P0/P1 finding also needs its trace. For an implementation defect, cite changed `file:line` plus a verbatim quote. For an omission, cite the accepted plan or spec `path:line` with a verbatim quote and the nearest expected implementation seam. Changed-code evidence is required only when related code exists.
+
+Send provisional P0/P1 claims to a separate fresh-context verifier for independent verification. Take that fresh context the same way the lanes do. Record the run ID and agent identity actually used for independent P0/P1 verification. It inspects the cited code and callers, establishes the mechanism, and returns `confirmed`, `falsified`, or `inconclusive` with evidence. It also checks the trace against its cited source and records the trace it confirms, or `none` when the cited trace does not hold. Drop falsified claims, retain confirmed claims, and block on inconclusive P0/P1 or a verifier that returns no evidence. Do not change severity merely to alter the gate.
 
 ## Gate and persist
 
-- confirmed P0/P1 → **fail**;
+- confirmed P0/P1 with a trace → **fail**;
+- confirmed P0/P1 with `Trace: none` → **follow-up**, which does not block;
 - missing mandatory evidence, incomplete scope, a required fresh review that returned unavailable, or inconclusive verification → **blocked**;
 - otherwise → **pass**; retained P2 findings do not block.
 
-Write `templates/review.md` under the workstream `verify/` directory. Include plan provenance, scope, lane evidence, retained findings, P0/P1 verification, exclusions, and review verdict. The validation report must link this durable artifact and copy its exact scope provenance and verdict; a prose summary is not a substitute.
+Code review only classifies findings. It files no tickets; Verify files follow-ups and retained P2 findings in the tracker.
+
+Write `templates/review.md` under the workstream `verify/` directory. Include plan provenance, scope, lane evidence, retained findings with their traces, P0/P1 verification, exclusions, and review verdict. The validation report must link this durable artifact and copy its exact scope provenance and verdict; a prose summary is not a substitute.

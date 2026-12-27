@@ -54,6 +54,39 @@ const assertSeverityGateContract = (document) => {
   );
 };
 
+// The gate blocks only on confirmed P0/P1 findings that trace to a commitment.
+// An untraced confirmed P0/P1 is a follow-up that does not block.
+const assertTracedGateContract = (document) => {
+  assertPositiveContract(
+    document,
+    /confirmed P0\/P1 with a trace[^.;\n]*fail/i,
+    /confirmed P0\/P1 with a trace[^.;\n]*(?:do not|does not|must not|never)[^.;\n]*(?:fail|block)/i,
+  );
+  assert.match(
+    document,
+    /confirmed P0\/P1 with `Trace: none`[^.;\n]*follow-up[^.;\n]*(?:does not block|non-blocking)/i,
+  );
+  assert.doesNotMatch(
+    document,
+    /confirmed P0\/P1 with `Trace: none`[^.;\n]*(?:produces|→|is)[^.;\n]*(?:`fail`|\*\*fail\*\*)/i,
+  );
+  // An unconditional gate (no trace condition) must not come back.
+  assert.doesNotMatch(document, /confirmed P0\/P1(?! with)[^.;\n]*(?:produces|→)[^.;\n]*fail/i);
+};
+
+const assertTraceFieldContract = (document) => {
+  for (const value of [
+    "must-criterion <ref>",
+    "adr <ref>",
+    "architectural-rule <source>",
+    "golden-path",
+    "none",
+  ]) {
+    assert.ok(document.includes(value), `missing trace value ${value}`);
+  }
+  assert.match(document, /correctness[^\n]*data-integrity[^\n]*security/i);
+};
+
 const assertIndependentVerificationContract = (document) => {
   assertPositiveContract(
     document,
@@ -232,11 +265,11 @@ test("every retained finding has auditable evidence and deterministic severity",
 
 test("severity gating and independent verification reject explicit negation", async () => {
   const skill = await read("skills/code-review/SKILL.md");
-  assertSeverityGateContract(skill);
+  assertTracedGateContract(skill);
   assertIndependentVerificationContract(skill);
 
   const mutants = [
-    skill.replace("confirmed P0/P1 → **fail**", "confirmed P0/P1 do not fail"),
+    skill.replace("confirmed P0/P1 with a trace → **fail**", "confirmed P0/P1 with a trace do not fail"),
     skill.replace(
       /Send provisional P0\/P1 claims to a separate fresh-context verifier for independent verification\./,
       "Do not require provisional P0/P1 claims to receive independent verification.",
@@ -245,7 +278,7 @@ test("severity gating and independent verification reject explicit negation", as
 
   assert.match(mutants[0], /P0\/P1[^.\n]*fail/i);
   assert.match(mutants[1], /P0\/P1[^.\n]*independent verification/i);
-  assert.throws(() => assertSeverityGateContract(mutants[0]));
+  assert.throws(() => assertTracedGateContract(mutants[0]));
   assert.throws(() => assertIndependentVerificationContract(mutants[1]));
 });
 
@@ -327,7 +360,7 @@ test("review gate and durable artifact are explicit", async () => {
     read("skills/verify/templates/validation.md"),
   ]);
 
-  assertSeverityGateContract(skill);
+  assertTracedGateContract(skill);
   assert.match(skill, /P2[^.]*does not block/is);
   assert.match(skill, /missing mandatory evidence[^.]*blocked/is);
   assert.match(skill, /workstream[^.]*verify\//is);
@@ -350,9 +383,49 @@ test("review gate and durable artifact are explicit", async () => {
     "Correctness and Risk",
     "Standards and Maintainability",
     "Spec Fidelity",
-    "Confirmed P0/P1",
+    "Confirmed P0/P1 with a trace",
+    "Follow-up P0/P1",
     "Retained P2",
   ]) {
     assert.match(validationTemplate, new RegExp(phrase, "i"));
   }
+});
+
+test("the gate fails only on traced findings across code review and Verify", async () => {
+  const documents = await Promise.all([
+    read("skills/code-review/SKILL.md"),
+    read("skills/code-review/templates/review.md"),
+    read("skills/verify/SKILL.md"),
+    read("skills/verify/templates/validation.md"),
+  ]);
+
+  for (const document of documents) {
+    assertTracedGateContract(document);
+
+    const withoutTraceCondition = document.replace(/confirmed P0\/P1 with a trace/gi, "confirmed P0/P1");
+    const untracedFails = document.replace(
+      /(confirmed P0\/P1 with `Trace: none`)[^;\n]*/i,
+      "$1 produces `fail`",
+    );
+    for (const mutant of [withoutTraceCondition, untracedFails]) {
+      assert.notEqual(mutant, document);
+      assert.throws(() => assertTracedGateContract(mutant));
+    }
+  }
+});
+
+test("P0/P1 findings carry a trace that the verifier confirms", async () => {
+  const [skill, template] = await Promise.all([
+    read("skills/code-review/SKILL.md"),
+    read("skills/code-review/templates/review.md"),
+  ]);
+
+  for (const document of [skill, template]) assertTraceFieldContract(document);
+  assert.match(template, /^- \*\*Trace:\*\*[^\n]*required for P0\/P1/m);
+  assert.match(template, /\| Confirmed trace \|/);
+  assert.match(skill, /Until acceptance criteria are tiered, every criterion counts as Must/i);
+  assert.match(skill, /severe security or data-loss risk[^.]*even when it is uncommon/i);
+  assert.match(skill, /verifier[\s\S]*?checks the trace[^.]*records the trace it confirms[^.]*`none`/i);
+  assert.match(skill, /Do not change severity merely to alter the gate/i);
+  assert.match(skill, /Code review only classifies findings\. It files no tickets; Verify files/i);
 });

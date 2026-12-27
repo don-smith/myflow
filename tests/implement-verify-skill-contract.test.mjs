@@ -208,7 +208,9 @@ test("Verify maps review verdicts and frontmatter status deterministically", asy
   ]);
 
   const assertMapping = (document) => {
-    assert.match(document, /confirmed P0\/P1[^.\n]*validation verdict[^.\n]*fail/i);
+    assert.match(document, /confirmed P0\/P1 with a trace[^.;\n]*validation verdict[^.;\n]*fail/i);
+    assert.match(document, /confirmed P0\/P1 with `Trace: none` is a follow-up, which does not block/i);
+    assert.doesNotMatch(document, /confirmed P0\/P1(?! with)[^.;\n]*validation verdict[^.;\n]*fail/i);
     assert.match(document, /missing mandatory scope or evidence[^.\n]*unavailable lane[^.\n]*inconclusive verifier[^.\n]*validation verdict[^.\n]*blocked/i);
     assert.match(document, /frontmatter status[^.\n]*ready[^.\n]*only[^.\n]*pass[^.\n]*blocked[^.\n]*fail[^.\n]*blocked/i);
   };
@@ -222,9 +224,35 @@ test("Verify maps review verdicts and frontmatter status deterministically", asy
         "missing mandatory scope or evidence$1fail",
       ),
       document.replace(/frontmatter status([^.\n]*)ready([^.\n]*)only([^.\n]*)pass/i, "frontmatter status$1blocked$2only$3pass"),
+      document.replace("confirmed P0/P1 with a trace produces", "confirmed P0/P1 produces"),
+      document.replace("confirmed P0/P1 with `Trace: none` is a follow-up, which does not block", "confirmed P0/P1 with `Trace: none` produces validation verdict `fail`"),
     ];
+    for (const mutant of mutants) assert.notEqual(mutant, document);
     for (const mutant of mutants) assert.throws(() => assertMapping(mutant));
   }
+});
+
+test("Verify files follow-ups in the mapped tracker and carries on without one", async () => {
+  const [verify, template] = await Promise.all([
+    read("skills/verify/SKILL.md"),
+    read("skills/verify/templates/validation.md"),
+  ]);
+
+  assert.match(verify, /File follow-ups in the tracker the repository map names, and link each ticket back to the workstream/i);
+  assert.match(verify, /one ticket for each follow-up P0\/P1/i);
+  assert.match(verify, /retained P2 findings that are not fixed into one cumulative ticket per workstream, at low priority and unassigned/i);
+  assert.match(verify, /reference in `workstream\.md`; when a reference is already there, update that ticket instead of creating another/i);
+  assert.match(verify, /List every ticket reference in the report's Follow-ups section/i);
+  assert.match(verify, /When the map names no tracker, list the follow-ups in the report, say that no tracker is mapped, and carry on/i);
+  assert.doesNotMatch(verify, /an issue tracker/i);
+  assert.doesNotMatch(verify, /no tracker[^.\n]*(?:block|stop|refuse|fail)s? Verify/i);
+  assert.match(verify, /A missing tracker does not stop Verify/i);
+
+  assert.match(template, /^## Follow-ups$/m);
+  assert.match(template, /tracker the repository map names[^\n]*\n*[^\n]*links back to the workstream/i);
+  assert.match(template, /Follow-up P0\/P1 tickets, one per finding/i);
+  assert.match(template, /Cumulative P2 ticket:[^\n]*workstream\.md/i);
+  assert.match(template, /no tracker is mapped/i);
 });
 
 test("Verify-to-code-review contract rejects negated and advisory-only execution clauses", async () => {
