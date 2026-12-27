@@ -332,3 +332,160 @@ test("Verify records the interleaved-commit clause and rejects its removal", asy
     ),
   );
 });
+
+const ROOT_CAUSE_TAGS = [
+  "ac-ambiguous",
+  "edge-case-boundary-unclear",
+  "fix-regression",
+  "review-missed",
+  "plan-wrong",
+  "other",
+];
+
+// The loop-back count comes from the reports, so nothing outside them can reset it.
+const assertLoopBackCountContract = (verify) => {
+  assert.match(
+    verify,
+    /count is the number of validation reports with verdict `fail` in the workstream's `verify\/` folder since the later of the last `pass` report and the last fix decision recorded in `workstream\.md`/i,
+  );
+  assertPositiveClause(verify, /A `blocked` report does not count/, /A `blocked` report counts/);
+  assert.match(verify, /record it as `loop_back: <n>` in the report frontmatter/);
+  assert.match(verify, /A new session, reviewer, attempt, or plan filename does not reset the count/);
+};
+
+// Loop-back 1 is a normal fail, 2 needs demonstrated failure and a tag, 3 escalates.
+const assertLoopBackScheduleContract = (document) => {
+  assert.match(document, /Loop-back 1: a normal `fail`/);
+  assert.match(
+    document,
+    /Loop-back 2: a traced finding blocks only with executed evidence \(a failing test, or a reproduction with its command and observed output\) and one root-cause tag/,
+  );
+  for (const tag of ROOT_CAUSE_TAGS) assert.ok(document.includes(`\`${tag}\``), `missing root-cause tag ${tag}`);
+  assert.match(document, /A finding without both is a follow-up/);
+  assert.match(
+    document,
+    /Loop-back 3 or later: the report still records `fail`, but its next action is a decision request, not Implement/,
+  );
+  assert.match(document, /decision owner the repository map names/);
+  assert.match(document, /offers fix, defer, or cut/);
+  assert.match(document, /If assignment is not possible, say so in the report and still stop/);
+};
+
+const assertPositiveClause = (document, required, forbidden) => {
+  assert.match(document, required);
+  assert.doesNotMatch(document, forbidden);
+};
+
+test("Verify derives the loop-back count from its reports and applies the 1, 2, 3 schedule", async () => {
+  const [verify, template] = await Promise.all([
+    read("skills/verify/SKILL.md"),
+    read("skills/verify/templates/validation.md"),
+  ]);
+
+  assert.match(verify, /The loop-back count decides what a `fail` does/);
+  assertLoopBackCountContract(verify);
+  assertLoopBackScheduleContract(verify);
+  assert.match(verify, /From loop-back 2 on, a traced finding blocks only with executed evidence and a root-cause tag; otherwise it is a follow-up/);
+  assert.match(verify, /give it to code-review/);
+
+  assert.match(template, /^loop_back: \{n:[^\n]*blocked reports do not count\}$/m);
+  assert.match(template, /^- Loop-back: `\{n\}`/m);
+  assert.match(template, /From loop-back 2 on, a traced finding blocks only with executed evidence and a root-cause tag/);
+  assert.match(template, /At loop-back 3 or later, a `fail` is a decision request, not a return to Implement/);
+  for (const tag of ROOT_CAUSE_TAGS) assert.ok(template.includes(`\`${tag}\``), `template is missing ${tag}`);
+  assert.match(template, /^- Decision request: [^\n]*decision owner from the repository map[^\n]*fix, defer, or cut/m);
+});
+
+test("loop-back contract rejects a session reset, a counted blocked report, and a third loop to Implement", async () => {
+  const verify = await read("skills/verify/SKILL.md");
+  const mutants = [
+    verify.replace("A `blocked` report does not count", "A `blocked` report counts"),
+    verify.replace(
+      "A new session, reviewer, attempt, or plan filename does not reset the count",
+      "A new session starts the count again",
+    ),
+    verify.replace("but its next action is a decision request, not Implement", "and its next action is Implement"),
+    verify.replace("`fix-regression`, ", ""),
+  ];
+  for (const mutant of mutants) {
+    assert.notEqual(mutant, verify);
+    assert.throws(() => {
+      assertLoopBackCountContract(mutant);
+      assertLoopBackScheduleContract(mutant);
+    });
+  }
+});
+
+const assertDecisionPauseContract = (verify) => {
+  assert.match(verify, /Set `workstream\.md` to `status: blocked`, naming the decision-request ticket and the decision owner/);
+  assert.match(verify, /Record `stage-blocked` through `myflow journal` with `--block-id decision-request`/);
+  assert.match(verify, /end the Verify run without starting a corrective phase or Close/);
+  assert.match(verify, /^## Resume after a decision request$/m);
+  assert.match(verify, /Without a decision, the workstream stays blocked: report the ticket and owner it waits on, and start no corrective phase/);
+  assert.match(
+    verify,
+    /record it in `workstream\.md`, record `stage-unblocked` with `--block-id decision-request`, and set the status back to `active`/,
+  );
+  assert.match(verify, /Fix: return the work to the owning stage[^\n]*Implement[^\n]*Plan\/planning or Plan\/design[^\n]*Scope/);
+  assert.match(verify, /The recorded fix decision resets the loop-back count to 0/);
+  assert.match(verify, /A third failure after it escalates again/);
+  assert.match(verify, /Defer:[^\n]*may `pass`, citing the decision as its basis/);
+  assert.match(verify, /Cut: a Scope correction/);
+  assertPositiveClause(
+    verify,
+    /Running out of loop-backs never produces `pass` on its own\. Only a recorded decision unblocks the workstream/,
+    /Running out of loop-backs (?:produces|is) (?:a )?`?pass/,
+  );
+};
+
+test("escalation pauses the workstream until a recorded decision unblocks it", async () => {
+  const verify = await read("skills/verify/SKILL.md");
+  assertDecisionPauseContract(verify);
+  // Escalation uses the journal commands the shared reference documents.
+  assert.match(verify, /stage-blocked[^\n]*\.\.\/myflow\/references\/stage-boundary\.md/);
+
+  const mutants = [
+    verify.replace("never produces `pass` on its own", "produces `pass` on its own"),
+    verify.replace("The recorded fix decision resets the loop-back count to 0", "The fix keeps the loop-back count"),
+    verify.replace("the workstream stays blocked", "the workstream continues"),
+  ];
+  for (const mutant of mutants) {
+    assert.notEqual(mutant, verify);
+    assert.throws(() => assertDecisionPauseContract(mutant));
+  }
+});
+
+test("Verify passes code-review the corrective delta and records the review chain", async () => {
+  const [verify, template] = await Promise.all([
+    read("skills/verify/SKILL.md"),
+    read("skills/verify/templates/validation.md"),
+  ]);
+
+  assert.match(
+    verify,
+    /After a loop-back, review only the delta: pass code-review the commit list of the commits made since the previous review, and that previous review artifact/,
+  );
+  assert.match(verify, /re-checks each earlier blocking finding by ID/);
+  assert.match(verify, /An earlier blocking finding that the delta review records as `open` stays blocking/);
+  assert.match(verify, /review chain[^.]*the last full review and each later delta review/);
+  assert.match(template, /^- Review kind: `\{full \| delta\}`; prior review:/m);
+  assert.match(template, /^- Review chain:[^\n]*cover the exact implementation scope/m);
+  assert.match(template, /^- Earlier blocking findings: \{ID → `resolved` \| `open`/m);
+});
+
+test("Implement runs a corrective phase only within the loop-back schedule and tickets discovered work", async () => {
+  const implement = await read("skills/implement/SKILL.md");
+
+  assert.match(
+    implement,
+    /A corrective phase runs only when the failed report records `loop_back` 1 or 2, or after a fix decision recorded in `workstream\.md`/,
+  );
+  assert.match(implement, /At loop-back 3 or later, Verify has raised a decision request and the workstream waits, `blocked`, for the decision owner/);
+  assert.match(implement, /Complete Verify is the full Verify run; after a loop-back, its review is a delta review/);
+  assert.match(
+    implement,
+    /Work it discovers that the accepted plan does not cover becomes a ticket in the tracker the repository map names, linked to the workstream, and stays out of the phase/,
+  );
+  // The pinned corrective-phase sentence still stands on its own.
+  assertCorrectivePhaseContract(implement);
+});

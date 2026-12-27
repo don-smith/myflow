@@ -17,6 +17,8 @@ Execute only an accepted plan. The orchestrator works autonomously through every
 
 When failed Verify returns an implementation defect after all original phases are complete, create one bounded corrective phase from the linked findings. A fresh-context implementation subagent owns the corrective phase. The parent delegates it fresh; after the corrective phase is green, commit it, update the plan and workstream checkpoints, and immediately rerun complete Verify.
 
+A corrective phase runs only when the failed report records `loop_back` 1 or 2, or after a fix decision recorded in `workstream.md`. At loop-back 3 or later, Verify has raised a decision request and the workstream waits, `blocked`, for the decision owner. Complete Verify is the full Verify run; after a loop-back, its review is a delta review of the corrective commits.
+
 ## Per-phase delegation loop
 
 For every incomplete phase, create exactly one fresh-context implementation subagent, sequentially. Do not implement a phase directly in the orchestrator, combine phases in one child, or merely describe a delegation that you do not launch.
@@ -26,7 +28,7 @@ Take that fresh context the way `../myflow/references/capabilities.md` describes
 1. Give the child the accepted-plan path, its one phase's scope and success criteria, linked evidence, resolver-selected map path, current checkpoint and Git state, and phase-commit authority. It owns the entire phase: follow the test-first seam, make only phase changes, run every automated criterion and required repository check, keep manual verification visible, create the atomic phase commit via `commit` when green, and update the checkpoint.
 2. Require a concise completion summary containing: phase outcome; changed files; commands and automated evidence; commit hash; checkpoint path/update; deviations; outstanding manual verification; current Git state; and next-phase or Verify readiness. The checkpoint records the same durable facts, including the resolved map path.
 3. Consume that completion summary, then immediately launch the fresh-context child for the next incomplete phase. Do not stop for a progress report, confirmation, or context re-reading between green phases.
-4. The phase child fixes an implementation defect within its approved phase. If it finds the plan unexecutable/incorrect, return to Plan; if architecture or outcome changed, return to Design or Scope. Record the reason and do not conceal a correction as a completed phase.
+4. The phase child fixes an implementation defect within its approved phase. Work it discovers that the accepted plan does not cover becomes a ticket in the tracker the repository map names, linked to the workstream, and stays out of the phase; list the ticket in the checkpoint. If it finds the plan unexecutable/incorrect, return to Plan; if architecture or outcome changed, return to Design or Scope. Record the reason and do not conceal a correction as a completed phase.
 
 ## Stage boundary
 

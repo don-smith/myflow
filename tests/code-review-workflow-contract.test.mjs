@@ -429,3 +429,63 @@ test("P0/P1 findings carry a trace that the verifier confirms", async () => {
   assert.match(skill, /Do not change severity merely to alter the gate/i);
   assert.match(skill, /Code review only classifies findings\. It files no tickets; Verify files/i);
 });
+
+const assertDeltaReviewContract = (skill) => {
+  assert.match(skill, /review that delta as a `delta` review and record the previous artifact as `prior_review`/);
+  assert.match(skill, /A review of the whole implementation is a `full` review/);
+  assert.match(skill, /Correctness and Risk looks for regressions the fix caused/);
+  assert.match(skill, /Standards and Maintainability reviews the delta/);
+  assert.match(
+    skill,
+    /Spec Fidelity re-checks each blocking finding in the previous review by its stable ID and records `resolved` or `open`/,
+  );
+  assertPositiveContract(skill, /An `open` finding stays blocking/, /An `open` finding (?:does not block|is a follow-up)/);
+  assert.match(skill, /an earlier blocking finding recorded as `open` → \*\*fail\*\*/);
+};
+
+test("delta review re-checks earlier blocking findings by ID", async () => {
+  const [skill, template] = await Promise.all([
+    read("skills/code-review/SKILL.md"),
+    read("skills/code-review/templates/review.md"),
+  ]);
+
+  assertDeltaReviewContract(skill);
+  assert.match(template, /^review_kind: \{full \| delta\}$/m);
+  assert.match(template, /^prior_review: /m);
+  assert.match(template, /^loop_back: /m);
+  assert.match(template, /^## Prior findings$/m);
+  assert.match(template, /re-checks each blocking finding in the prior review by its stable ID\. An `open` finding stays blocking/);
+  assert.match(template, /\| `\{ID\}` \| \{resolved \/ open\} \|/);
+
+  const mutants = [
+    skill.replace("An `open` finding stays blocking", "An `open` finding does not block"),
+    skill.replace("re-checks each blocking finding in the previous review by its stable ID", "reviews the delta"),
+  ];
+  for (const mutant of mutants) {
+    assert.notEqual(mutant, skill);
+    assert.throws(() => assertDeltaReviewContract(mutant));
+  }
+});
+
+test("from loop-back 2 on, a traced finding blocks only with executed evidence and a root-cause tag", async () => {
+  const [skill, template] = await Promise.all([
+    read("skills/code-review/SKILL.md"),
+    read("skills/code-review/templates/review.md"),
+  ]);
+
+  for (const document of [skill, template]) {
+    for (const tag of ["ac-ambiguous", "edge-case-boundary-unclear", "fix-regression", "review-missed", "plan-wrong", "other"]) {
+      assert.ok(document.includes(tag), `missing root-cause tag ${tag}`);
+    }
+    assert.match(document, /failing test, or (?:a )?reproduction[^\n]*command and observed output/);
+  }
+  assert.match(
+    skill,
+    /- from loop-back 2 on, a traced finding without executed evidence and a root-cause tag → \*\*follow-up\*\*, which does not block;/,
+  );
+  assert.match(skill, /Verify also gives the loop-back number/);
+  assert.match(template, /^- \*\*Root-cause tag:\*\*/m);
+  assert.match(template, /^- \*\*Executed evidence:\*\*[^\n]*loop-back 2/m);
+  // The bar adds a clause; the traced gate itself is unchanged.
+  assertTracedGateContract(skill);
+});

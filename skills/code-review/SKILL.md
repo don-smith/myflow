@@ -19,6 +19,8 @@ node _helpers/review-range.mjs "<scope-spec>"
 
 Record scope status, strategy, base, tip, range, resolved commits, dirty state, changed-files count, and every changed file by decoding each manifest entry as a JSON string so whitespace and control characters remain unambiguous. Read the generated `patch_path` and give every reviewer that same patch evidence with the complete manifest, scope provenance, plan, and mapped sources. The `all` patch preserves committed, cached, unstaged, and untracked layers separately so opposing index and worktree changes remain visible. A `commit-list` manifest is the union of each resolved commit's diff relative to its first parent, with the empty tree as a root commit's parent; its patch contains matching labeled per-commit sections. For commit-list review, retain the exact scope spec and resolved commit set; range base/head alone is insufficient. `scope_status: invalid` or `empty`, a truncated manifest, unreadable patch evidence, unresolved revision, or mismatch with Verify's exact scope provenance makes review **blocked**. Dirty state outside an explicit range is an exclusion. A missing plan/equivalent spec blocks Spec Fidelity. Documented standards may be unavailable; still apply maintainability judgment.
 
+Verify also gives the loop-back number. After a loop-back, Verify gives the commit list of the commits made since the previous review and that previous review artifact; review that delta as a `delta` review and record the previous artifact as `prior_review`. A review of the whole implementation is a `full` review.
+
 ## Run three independent lanes
 
 Launch exactly three required fresh-context reviewers in parallel:
@@ -28,6 +30,14 @@ Launch exactly three required fresh-context reviewers in parallel:
 - **Spec Fidelity:** compare every acceptance criterion, every phase outcome, and every exclusion, plus each requested behavior in the accepted plan, with the implementation; identify omissions, wrong behavior, and scope creep.
 
 Fresh context and parallelism follow `../myflow/references/capabilities.md`. Run the three lanes in parallel when the host supports it, otherwise one after another with the same scope each. When subagents are unavailable, run each lane as a fresh session whose input is the scope spec, the complete manifest, the patch evidence, the accepted plan, and the mapped sources. A missing subagent facility never blocks the review; it only changes how each lane is run.
+
+In a delta review, the three lanes run over the delta:
+
+- Correctness and Risk looks for regressions the fix caused.
+- Standards and Maintainability reviews the delta.
+- Spec Fidelity re-checks each blocking finding in the previous review by its stable ID and records `resolved` or `open`. An `open` finding stays blocking.
+
+New findings in the delta follow the same rubric, trace, and gate.
 
 Each lane must return its own evidence from the supplied scope. Record the run ID and agent identity actually used for each fresh review lane. Use locally available agents; no model matrix is required. Do not accept a pass verdict, checklist, or unsupported assurance as lane evidence. If a lane fails to return, or any lane misses part of the manifest, block rather than silently pass.
 
@@ -51,10 +61,14 @@ Every retained finding needs its stable ID, P0/P1/P2, failure mechanism, affecte
 
 Send provisional P0/P1 claims to a separate fresh-context verifier for independent verification. Take that fresh context the same way the lanes do. Record the run ID and agent identity actually used for independent P0/P1 verification. It inspects the cited code and callers, establishes the mechanism, and returns `confirmed`, `falsified`, or `inconclusive` with evidence. It also checks the trace against its cited source and records the trace it confirms, or `none` when the cited trace does not hold. Drop falsified claims, retain confirmed claims, and block on inconclusive P0/P1 or a verifier that returns no evidence. Do not change severity merely to alter the gate.
 
+From loop-back 2 on, a traced finding, new or `open`, also needs executed evidence: a failing test, or a reproduction with its command and observed output. It also needs exactly one root-cause tag: `ac-ambiguous`, `edge-case-boundary-unclear`, `fix-regression`, `review-missed`, `plan-wrong`, or `other`. The verifier records the evidence it ran and the tag.
+
 ## Gate and persist
 
 - confirmed P0/P1 with a trace → **fail**;
 - confirmed P0/P1 with `Trace: none` → **follow-up**, which does not block;
+- from loop-back 2 on, a traced finding without executed evidence and a root-cause tag → **follow-up**, which does not block;
+- an earlier blocking finding recorded as `open` → **fail**, under the same loop-back bar;
 - missing mandatory evidence, incomplete scope, a required fresh review that returned unavailable, or inconclusive verification → **blocked**;
 - otherwise → **pass**; retained P2 findings do not block.
 

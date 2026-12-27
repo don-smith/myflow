@@ -13,6 +13,9 @@ range_base: {exact base or orientation base for commit-list, or n/a}
 range_head: {exact head or orientation tip for commit-list, or n/a}
 dirty_state: {clean | dirty}
 changed_files_count: {N}
+review_kind: {full | delta}
+prior_review: {path to the previous review artifact for a delta review, or n/a}
+loop_back: {loop-back number from Verify}
 review_verdict: {pass | fail | blocked}
 findings: {p0: N, p1: N, p2: N}
 tags: [code-review, verify]
@@ -23,6 +26,7 @@ tags: [code-review, verify]
 ## Provenance and scope
 
 - Accepted plan: `{path or equivalent spec source}`
+- Review kind: `{full | delta}`; prior review: `{path or n/a}`; loop-back: `{n}`
 - Scope status: `{ready | empty | invalid}`
 - Scope strategy: `{branch-all | first-parent | explicit-range | commit-list | working-tree}`
 - Exact scope spec: `{input passed to review-range.mjs}`
@@ -63,6 +67,16 @@ Repeat this block for each retained finding; write `None` when there are no find
 - **Affected behavior or requirement:** {observable impact or accepted-plan citation}
 - **Smallest fix:** {minimal corrective action}
 - **Source lane:** {Correctness and Risk | Standards and Maintainability | Spec Fidelity}
+- **Executed evidence:** {failing test, or reproduction command and observed output; required for a traced finding to block from loop-back 2 on}
+- **Root-cause tag:** `{ac-ambiguous | edge-case-boundary-unclear | fix-regression | review-missed | plan-wrong | other}`, required with the executed evidence
+
+## Prior findings
+
+For a delta review only; write `n/a` for a full review. Spec Fidelity re-checks each blocking finding in the prior review by its stable ID. An `open` finding stays blocking.
+
+| Stable ID | Status | Evidence from the delta |
+|---|---|---|
+| `{ID}` | {resolved / open} | {evidence} |
 
 ## Finding verification
 
@@ -82,6 +96,8 @@ Falsified claims are dropped from retained findings. Inconclusive P0/P1 claims b
 - Confirmed P1 with a trace: {N}
 - Follow-up P0/P1 (`Trace: none`): {N}; does not block
 - Retained P2: {N}; does not block
+- Prior findings still `open`: {N or n/a}; blocking
+- From loop-back 2 on, traced findings without executed evidence and a root-cause tag: {N or n/a}; follow-up, which does not block
 - Missing mandatory evidence: {none or list}
 - Gate basis: confirmed P0/P1 with a trace produces `fail`; confirmed P0/P1 with `Trace: none` is a follow-up, which does not block; missing mandatory evidence, incomplete scope, required fresh review unavailable, or inconclusive verification produces `blocked`; otherwise `pass`.
 - Validation report link: `{path to report, or pending path for Validate to fill}`
