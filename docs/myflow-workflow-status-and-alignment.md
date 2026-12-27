@@ -23,7 +23,7 @@ Onboard repository (when needed)
 | Stage | Canonical orchestrator | Role |
 |---|---|---|
 | Onboarding | `onboard` | Discover repository-specific instructions, policies, locations, local capabilities, and unknowns. |
-| Scope | `scope` | Collaboratively establish intended outcome, acceptance criteria, risk, and appropriate workflow depth. |
+| Scope | `scope` | Collaboratively establish intended outcome, acceptance criteria in Must, Should, and Explicitly deferred tiers, risk, and appropriate workflow depth. |
 | Plan | `plan` | Produce implementation authority, using a standalone `design` artifact only when justified. |
 | Implement | `implement` | Autonomously execute accepted plan phases, commit each green phase, then continue to Verify in the same parent session. |
 | Verify | `verify` | Load and execute `code-review` with the exact implementation scope and accepted plan, then prepare human manual verification. |
@@ -70,6 +70,7 @@ After the final green phase, Implement reads the installed `verify` skill and ex
 - `domain-modeling` is a cross-cutting specialist when domain language or boundaries are unclear or changing.
 - `codebase-design` provides shared deep-module vocabulary; it is not a stage.
 - Verify bounds loop-backs (MF-2, decided 2026-12-28). A confirmed P0/P1 blocks only with a trace; the rest become tracker follow-ups. The third loop-back pauses the workstream on a decision request to the decision owner the repository map names, and only a recorded decision unblocks it. The `verify` skill is the authority.
+- Scope tiers acceptance criteria (MF-3, decided 2026-12-27). Must criteria block; Should criteria are checked, and a missed one is a follow-up; Explicitly deferred items name a ticket or `none yet`. Plan carries the tiers, and a tier change returns to Scope. Untiered alignments count every criterion as Must. The `scope` skill is the authority.
 - Stage boundaries no longer ask or record feedback (MF-1). Older workstreams keep their `feedback/` folder and `feedback.*` journal events as history; the lifecycle journal is the process record.
 
 ### Layered specialist families

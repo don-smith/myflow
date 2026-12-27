@@ -168,7 +168,7 @@ Where frontmatter is used, `kind`, `workstream`, `stage`, `status`, creation/upd
 | Stage | Authoritative output | Required handoff content | Normal next action |
 |---|---|---|---|
 | Onboarding | Repository map; run report; pending evaluation | Confirmed sources, material unknowns, readiness, safe next action | Scope or a recommended specialist |
-| Scope | Alignment artifact | Intent, audience/outcome, non-goals, observable acceptance criteria, risk/classification, constraints, and selected depth | Design disposition and Plan, optionally through selected specialists |
+| Scope | Alignment artifact | Intent, audience/outcome, non-goals, observable acceptance criteria in Must, Should, and Explicitly deferred tiers, optional appetite, risk/classification, constraints, and selected depth | Design disposition and Plan, optionally through selected specialists |
 | Plan | Executable plan; standalone design only when justified | Design disposition, implementation phases, verification map, commit strategy, manual checks, and rehydration | Fresh session → Implement |
 | Implement | Updated plan checkpoint or implementation summary; phase commits | Completed phases and commit hashes, checks/evidence, deviations, remaining manual verification, current working tree state; the same parent session immediately loads Verify (invoking `verify` by hand is recovery/rehydration only) | Verify |
 | Verify | Validation report, linked review artifact, and manual-verification brief where needed | Verdict, criterion coverage, automated evidence, exact implementation scope, accepted-plan provenance, defects/deviations, and human checks still required | Close, a corrective loop, or a decision request |
@@ -179,6 +179,10 @@ Where frontmatter is used, `kind`, `workstream`, `stage`, `status`, creation/upd
 Scope acceptance criteria state the outcome that matters to users, operators, or maintainers. They must be observable, but normally do not name implementation files, test names, or commands.
 
 Plan owns the verification map. It connects every applicable acceptance criterion to an observable behavior or seam, test level, test location or command, status, and any deliberate exclusion. This preserves intent while making implementation and verification executable.
+
+Scope sorts the acceptance criteria into tiers. Only a missed Must criterion can block Verify. Plan maps and checks Should criteria, but a missed Should criterion is a follow-up. Each Explicitly deferred item names its destination: a ticket, or `none yet`. Plan lists it as an exclusion and does not map it as work. Criteria are cited by ID, such as `M1` or `S2`. When an alignment does not tier its criteria, every criterion counts as Must.
+
+Plan carries each criterion's tier and does not change it. A tier change is a changed acceptance criterion and returns to Scope. The Scope tier Explicitly deferred differs from Verify's `deferred` status, which marks a finding that a recorded decision defers.
 
 ### Design disposition
 

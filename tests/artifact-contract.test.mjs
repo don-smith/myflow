@@ -32,6 +32,21 @@ test("artifact contract defines common stage handoffs and right-sized planning",
   ]) {
     assert.match(contract, new RegExp(requirement, "i"));
   }
+
+  const scopeRow = contract.split("\n").find((line) => line.startsWith("| Scope |"));
+  assert.match(scopeRow, /Must, Should, and Explicitly deferred tiers/);
+  assert.match(scopeRow, /optional appetite/);
+  for (const tierRule of [
+    "Only a missed Must criterion can block Verify.",
+    "Plan maps and checks Should criteria, but a missed Should criterion is a follow-up.",
+    "Each Explicitly deferred item names its destination: a ticket, or `none yet`. Plan lists it as an exclusion and does not map it as work.",
+    "Criteria are cited by ID, such as `M1` or `S2`.",
+    "When an alignment does not tier its criteria, every criterion counts as Must.",
+    "Plan carries each criterion's tier and does not change it. A tier change is a changed acceptance criterion and returns to Scope.",
+    "The Scope tier Explicitly deferred differs from Verify's `deferred` status, which marks a finding that a recorded decision defers.",
+  ]) {
+    assert.ok(contract.includes(tierRule), `contract states: ${tierRule}`);
+  }
 });
 
 test("shared templates support resumable stage state and lightweight plans", async () => {

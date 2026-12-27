@@ -49,7 +49,7 @@ Skills reach MyFlow's shared scripts through the `myflow` command, such as `myfl
 
 **Orchestrator:** `scope`
 
-Determine the intent, size, ambiguity, risk, and appropriate depth of the work. Select specialists only when needed:
+Determine the intent, size, ambiguity, risk, and appropriate depth of the work. Sort the acceptance criteria into Must, Should, and Explicitly deferred tiers, and record an optional one-line appetite when it helps. Select specialists only when needed:
 
 - `discover` for deeper requirements extraction
 - `grill-me` for a decision that needs collaborative questioning and may sharpen domain language or record an ADR

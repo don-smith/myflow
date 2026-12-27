@@ -179,8 +179,8 @@ Onboard repository (when needed)
 | Stage | Skill | Output |
 |---|---|---|
 | Onboarding | `onboard` | Repository map, discovery report, and evaluation record |
-| Scope | `scope` | Alignment artifact, risk and depth decision, selected specialists |
-| Plan | `plan` | Lightweight or full executable plan with a verification map |
+| Scope | `scope` | Alignment artifact with Must, Should, and Explicitly deferred criteria and an optional appetite, risk and depth decision, selected specialists |
+| Plan | `plan` | Lightweight or full executable plan with a verification map that carries each criterion's tier |
 | Implement | `implement` | Green phase commits and an implementation checkpoint |
 | Verify | `verify` | Validation report, linked review evidence, and a manual-verification brief |
 | Close | `close` | Evidence-gated documentation, delivery, learning, and closeout |
