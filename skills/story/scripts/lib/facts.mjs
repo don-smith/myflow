@@ -245,7 +245,7 @@ async function workstream(root, id) {
 }
 export async function extractFacts(root) {
   let ids = [];
-  try { ids = (await readdir(join(root, 'workstreams'), { withFileTypes: true })).filter(entry => entry.isDirectory()).map(entry => entry.name).sort(); } catch { /* Empty corpus. */ }
+  try { ids = (await readdir(join(root, 'workstreams'), { withFileTypes: true })).filter(entry => entry.isDirectory() && !entry.name.startsWith('.')).map(entry => entry.name).sort(); } catch { /* Empty corpus. */ }
   const workstreams = await Promise.all(ids.map(id => workstream(root, id)));
   const legacyArtifacts = (await files(root, 'legacy-artifacts')).map(path => ({ path }));
   const onboarding = (await files(root, 'onboarding')).map(path => ({ path }));

@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmdirSync, writeFileSync } from "node:fs";
-import { cp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -174,11 +174,13 @@ export async function init({ env = process.env, location } = {}) {
 }
 
 /**
- * Move checkout workstreams into the home store: copy each one, then remove
- * the checkout copy. A workstream already in the store is refused and left
- * where it is. A failed copy removes its partial store copy and reports
- * `failed`; a checkout copy that cannot be removed is reported `imported` with
- * a `warning`. Results are reported per workstream, not thrown.
+ * Move checkout workstreams into the home store: copy each one into a
+ * uniquely named staging folder in the workstream root, rename the staging
+ * folder into place, then remove the checkout copy. A workstream already in the
+ * store is refused and left where it is, including one that another import
+ * renames into place first. A failed copy removes only its own staging folder
+ * and reports `failed`; a checkout copy that cannot be removed is reported
+ * `imported` with a `warning`. Results are reported per workstream, not thrown.
  */
 export async function importWorkstreams({ cwd = process.cwd(), env = process.env, invokedPath, workstream } = {}) {
   const resolved = resolveWorkstreamRoot(cwd, { env, invokedPath });
@@ -196,22 +198,36 @@ export async function importWorkstreams({ cwd = process.cwd(), env = process.env
   for (const id of ids) {
     const source = join(resolved.checkoutRoot, id);
     const destination = join(resolved.workstreamRoot, id);
+    const refused = { workstream: id, status: "refused", error: `${destination} already exists; merge it by hand, then remove ${source}` };
     if (!existsSync(source)) {
       results.push({ workstream: id, status: "failed", error: `no checkout workstream at ${source}` });
       continue;
     }
     if (existsSync(destination)) {
-      results.push({ workstream: id, status: "refused", error: `${destination} already exists; merge it by hand, then remove ${source}` });
+      results.push(refused);
       continue;
     }
+    // Stage under a dot-prefixed name, which workstream listings skip, so a
+    // failure never removes anything but this import's own copy.
+    let staging;
     try {
-      await cp(source, destination, { recursive: true, force: false, errorOnExist: true, preserveTimestamps: true, verbatimSymlinks: true });
+      await mkdir(resolved.workstreamRoot, { recursive: true });
+      staging = await mkdtemp(join(resolved.workstreamRoot, `.import-${id}-`));
+      await cp(source, join(staging, id), { recursive: true, force: false, errorOnExist: true, preserveTimestamps: true, verbatimSymlinks: true });
     } catch (error) {
-      // The destination was absent before the copy, so anything there now is this copy's partial output.
-      await rm(destination, { recursive: true, force: true }).catch(() => {});
+      if (staging !== undefined) await rm(staging, { recursive: true, force: true }).catch(() => {});
       results.push({ workstream: id, status: "failed", error: error.message });
       continue;
     }
+    try {
+      if (existsSync(destination)) throw Object.assign(new Error("destination exists"), { code: "EEXIST" });
+      await rename(join(staging, id), destination);
+    } catch (error) {
+      await rm(staging, { recursive: true, force: true }).catch(() => {});
+      results.push(["EEXIST", "ENOTEMPTY"].includes(error.code) ? refused : { workstream: id, status: "failed", error: error.message });
+      continue;
+    }
+    await rm(staging, { recursive: true, force: true }).catch(() => {});
     try {
       await rm(source, { recursive: true, force: true });
       results.push({ workstream: id, status: "imported", path: destination });

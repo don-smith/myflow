@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile as execFileCallback } from "node:child_process";
-import { chmod, cp, mkdir, mkdtemp, readFile, readlink, realpath, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, readdir, readlink, realpath, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -203,6 +203,35 @@ test("import keeps a relative symlink inside a workstream relative, so it resolv
   assert.equal(await readFile(link, "utf8"), "scope\n");
 });
 
+async function countFiles(path) {
+  try {
+    return (await readdir(path, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile()).length;
+  } catch (error) {
+    if (error.code === "ENOENT") return 0;
+    throw error;
+  }
+}
+
+test("two concurrent imports of one workstream lose no files and leave no staging folder", async () => {
+  const context = await fixture();
+  await init({ env: context.env, location: "home" });
+  const checkoutRoot = join(context.repo, ".myflow", "workstreams");
+  const total = 400;
+  for (let index = 0; index < total; index += 1) {
+    await context.writeWorkstreamFile("alpha", `part-${index % 20}/note-${index}.md`, `note ${index}\n`.repeat(50), checkoutRoot);
+  }
+
+  const [first, second] = await Promise.all([
+    importWorkstreams({ cwd: context.repo, env: context.env, workstream: "alpha" }),
+    importWorkstreams({ cwd: context.repo, env: context.env, workstream: "alpha" }),
+  ]);
+  const statuses = [first, second].map(({ results }) => results[0].status);
+  assert.equal(statuses.filter((result) => result === "imported").length, 1, JSON.stringify([first, second]));
+  assert.ok(statuses.every((result) => ["imported", "refused", "failed"].includes(result)), JSON.stringify(statuses));
+  assert.equal(await countFiles(join(context.workstreams, "alpha")), total);
+  assert.deepEqual(await readdir(context.workstreams), ["alpha"]);
+});
+
 const asRoot = process.getuid?.() === 0;
 
 test("a failed copy leaves no partial store copy, so a retry imports it", { skip: asRoot }, async () => {
@@ -221,6 +250,7 @@ test("a failed copy leaves no partial store copy, so a retry imports it", { skip
       ["beta", "imported"],
     ]);
     await assert.rejects(stat(join(context.workstreams, "alpha")), { code: "ENOENT" });
+    assert.deepEqual(await readdir(context.workstreams), ["beta"]);
     assert.equal(await readFile(join(checkoutRoot, "alpha", "scope", "scope.md"), "utf8"), "scope\n");
   } finally {
     await chmod(unreadable, 0o644);
@@ -229,6 +259,7 @@ test("a failed copy leaves no partial store copy, so a retry imports it", { skip
   const retried = await importWorkstreams({ cwd: context.repo, env: context.env, workstream: "alpha" });
   assert.equal(retried.ok, true, JSON.stringify(retried));
   assert.equal(await readFile(join(context.workstreams, "alpha", "scope", "zz-unreadable.md"), "utf8"), "secret\n");
+  assert.deepEqual(await readdir(context.workstreams), ["alpha", "beta"]);
 });
 
 test("a checkout copy that cannot be removed is imported with a warning, and the rest continue", { skip: asRoot }, async () => {

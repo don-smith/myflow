@@ -164,3 +164,10 @@ test('return episodes count openings while preserving transition events and feed
   assert.ok(w.feedback.counts.some(c => c.tier === 'observation'));
   assert.ok(w.feedback.counts.some(c => c.tier === 'journal'));
 });
+test('a dot-prefixed folder in workstreams, such as an import staging folder, is not a workstream', async t => {
+  const root = await corpus(t);
+  await mkdir(join(root, 'workstreams/.import-journaled-abc123/journaled/scope'), { recursive: true });
+  await writeFile(join(root, 'workstreams/.import-journaled-abc123/journaled/scope/scope.md'), '# Staged\n');
+  const [data] = facts(root);
+  assert.ok(data.workstreams.every(w => !w.id.startsWith('.')), JSON.stringify(data.workstreams.map(w => w.id)));
+});
