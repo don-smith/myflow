@@ -9,13 +9,15 @@
  * | Id                 | Fails when                                                    | Warns when                                  |
  * |--------------------|---------------------------------------------------------------|---------------------------------------------|
  * | `runtime.node`     | Node.js is older than 24                                      |                                             |
- * | `runtime.git`      | `git` is not on the PATH                                      |                                             |
+ * | `runtime.git`      | `git` is not on the PATH (it names the repository)            |                                             |
  * | `command.wrapper`  | no `myflow`, or one that is not this skill set's              | it runs an older Claude Code plugin version |
  * | `command.path`     | `myflow` does not resolve on the PATH                         |                                             |
  * | `links.<folder>`   | a skill is not linked, or its name is taken by another entry | a stale link into this skill set remains     |
  * | `installs.<agent>` |                                                               | links and a plugin or package both load MyFlow |
- * | `config.file`      | the MyFlow configuration is missing or invalid                | it records another skill set                |
+ * | `config.file`      | the MyFlow configuration is missing or invalid                | it records another skill set, or a stored   |
+ * |                    |                                                               | `artifacts.remote` that MyFlow no longer uses |
  * | `store.writable`   | the artifact store does not resolve, or is not writable       | the store fell back to the checkout         |
+ * |                    | (from `artifacts status`; MyFlow runs no Git on the store)    |                                             |
  * | `access.<agent>`   |                                                               | an agent may not reach the MyFlow home      |
  * | `version`          |                                                               | the release was edited, or is unknown       |
  * | `repository.map`   |                                                               | the repository has no map                   |
@@ -314,7 +316,20 @@ function installChecks(root, env, folders, installs) {
   return checks;
 }
 
+/** `config.file` from the skill set check, warning as well on a stored `artifacts.remote`. */
 function configCheck(root, env, config) {
+  const found = skillSetConfigCheck(root, env, config);
+  const remote = config.value?.artifacts?.remote;
+  if (found.status === "fail" || !remote || remote === "none") return found;
+  const shown = tilde(config.path, userHome(env));
+  const detail = `artifacts.remote in ${shown} is no longer used; MyFlow does not sync. Sync the MyFlow home with your own tool.`;
+  const fix = `Remove artifacts.remote from ${shown}.`;
+  return found.status === "warn"
+    ? check("config.file", "warn", `${found.detail} ${detail}`, `${found.fix} ${fix}`)
+    : check("config.file", "warn", detail, fix);
+}
+
+function skillSetConfigCheck(root, env, config) {
   const noLinks = ranWithoutLinks(config);
   const shown = tilde(config.path, userHome(env));
   if (config.state === "missing") {
@@ -401,7 +416,7 @@ function accessChecks(root, env) {
       codex.network !== true ? "network_access is not true" : null,
     ].filter(Boolean);
     checks.push(check("access.codex", "warn",
-      `Codex's sandbox: ${missing.join(" and ")}, so MyFlow stores artifacts in the checkout and cannot sync.`, codexFix));
+      `Codex's sandbox: ${missing.join(" and ")}, so MyFlow stores artifacts in the checkout.`, codexFix));
   }
 
   checks.push(check("access.other", "unknown",

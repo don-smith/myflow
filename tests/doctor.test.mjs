@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
@@ -161,6 +161,28 @@ test("a missing configuration fails the configuration check", async () => {
   assertProblem(await check(m, "config.file"), "fail");
 });
 
+test("a stored artifacts.remote warns under config.file and doctor still runs", async () => {
+  const m = readyMachine();
+  const configPath = join(m.home, ".myflow", "config", "myflow.json");
+  const config = JSON.parse(readFileSync(configPath, "utf8"));
+  config.artifacts = { location: "home", remote: "git@example.com:me/artifacts.git" };
+  writeFileSync(configPath, JSON.stringify(config));
+
+  const report = await run(m);
+  assert.equal(report.ok, true, JSON.stringify(report.checks.filter(({ status }) => status === "fail")));
+  const found = report.checks.find(({ id }) => id === "config.file");
+  assertProblem(found, "warn", /artifacts\.remote .* is no longer used; MyFlow does not sync/);
+  assert.match(found.fix, /Remove artifacts\.remote/);
+  assert.equal(report.checks.find(({ id }) => id === "store.writable").status, "ok");
+
+  const result = spawnSync("myflow", ["doctor", "--cwd", m.project], { cwd: m.scratch, env: m.env, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+
+  config.artifacts.remote = "none";
+  writeFileSync(configPath, JSON.stringify(config));
+  assert.equal((await check(m, "config.file")).status, "ok", "the old \"none\" value is not a remote");
+});
+
 test("missing Claude Code access to the MyFlow home warns", async () => {
   const m = readyMachine();
   rmSync(join(m.home, ".claude", "settings.json"));
@@ -174,7 +196,9 @@ test("Codex access is read from CODEX_HOME/config.toml", async () => {
   const codex = join(m.scratch, "codex-home");
   mkdirSync(codex);
   m.env.CODEX_HOME = codex;
-  assertProblem(await check(m, "access.codex"), "warn");
+  const sandboxed = await check(m, "access.codex");
+  assertProblem(sandboxed, "warn");
+  assert.doesNotMatch(sandboxed.detail, /sync/);
   writeFileSync(join(codex, "config.toml"), [
     'sandbox_mode = "workspace-write"',
     "",

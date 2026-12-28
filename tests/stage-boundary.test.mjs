@@ -25,12 +25,11 @@ async function git(cwd, env, ...args) {
   return stdout.trim();
 }
 
-/** A temporary MyFlow home, product repository, and local bare remote, following `artifact-store.test.mjs`. */
-async function fixture({ remote = true } = {}) {
+/** A temporary MyFlow home and product repository, following `artifact-store.test.mjs`. */
+async function fixture({ config } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "myflow-stage-boundary-")));
   const home = join(root, "myflow-home");
   const globalConfig = join(root, "gitconfig");
-  // Auto-gc in the bare remote outlives the push and races the fixture teardown.
   await writeFile(globalConfig, "[gc]\n\tauto = 0\n\tautoDetach = false\n");
   const env = { ...process.env };
   for (const name of HOST_VARIABLES) delete env[name];
@@ -53,11 +52,6 @@ async function fixture({ remote = true } = {}) {
   await git(repo, env, "add", "README.md");
   await git(repo, env, "commit", "--quiet", "-m", "initial");
 
-  let remotePath;
-  if (remote) {
-    remotePath = join(root, "artifacts.git");
-    await git(root, env, "init", "--quiet", "--bare", "-b", "main", remotePath);
-  }
   const workstreamRoot = join(home, "repositories", ...IDENTITY, "workstreams");
   const workstreamDirectory = join(workstreamRoot, WORKSTREAM);
   const context = {
@@ -65,14 +59,18 @@ async function fixture({ remote = true } = {}) {
     home,
     env,
     repo,
-    remotePath,
     workstreamRoot,
     workstreamDirectory,
     journalPath: join(workstreamDirectory, "lifecycle", "events.jsonl"),
   };
   await mkdir(workstreamDirectory, { recursive: true });
   await writeFile(join(workstreamDirectory, "workstream.md"), "# Boundary demo\n");
-  await execFile(process.execPath, [cli, "artifacts", "init", "--location", "home", ...(remote ? ["--remote", remotePath] : ["--no-remote"]), "--cwd", repo], { env });
+  if (config) {
+    await mkdir(join(home, "config"), { recursive: true });
+    await writeFile(join(home, "config", "myflow.json"), JSON.stringify(config));
+  } else {
+    await execFile(process.execPath, [cli, "artifacts", "init", "--location", "home", "--cwd", repo], { env });
+  }
   return context;
 }
 
@@ -88,13 +86,8 @@ async function run(context, ...args) {
 const kinds = (receipt) => receipt.events.map(({ kind }) => kind);
 const duplicates = (receipt) => receipt.events.map(({ duplicate }) => duplicate);
 
-async function remoteFiles(context) {
-  const output = await git(context.root, context.env, "--git-dir", context.remotePath, "ls-tree", "-r", "--name-only", "main");
-  return output.split("\n").filter(Boolean);
-}
-
 test("corrections revisit stages and record fresh Verify evidence without journal gates", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
   const enter = (stage, activity) => run(c, "enter", "--stage", stage, "--activity", activity);
   const exit = (stage, activity) => run(c, "exit", "--stage", stage, "--activity", activity);
@@ -149,7 +142,7 @@ test("corrections revisit stages and record fresh Verify evidence without journa
 });
 
 test("documented Verify-to-Design commands have complete flags and run after Verify ends", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
   await journeyToVerify(c);
   await run(c, "exit", "--stage", "Verify", "--activity", "verification");
@@ -176,7 +169,9 @@ test("documented Verify-to-Design commands have complete flags and run after Ver
   assert.equal(commands[0][commands[0].indexOf("--owning-activity") + 1], "design");
   for (const flags of commands) {
     const { stdout } = await execFile(process.execPath, [cli, "stage", ...flags], { env: c.env, cwd: c.repo });
-    assert.ok(JSON.parse(stdout).sync, `${flags[0]} must produce a boundary receipt`);
+    const receipt = JSON.parse(stdout);
+    assert.ok(receipt.events.length > 0, `${flags[0]} must produce a boundary receipt`);
+    assert.ok(!("sync" in receipt), `${flags[0]} receipt carries no sync`);
   }
   const state = (await validateLifecycleJournal(c.journalPath)).state;
   assert.equal(state.currentStage, "Plan");
@@ -186,7 +181,7 @@ test("documented Verify-to-Design commands have complete flags and run after Ver
 });
 
 test("a new attempt in the same stage is explicit and keeps the earlier attempt intact", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
   await run(c, "enter", "--stage", "Scope", "--activity", "scope");
   await run(c, "exit", "--stage", "Scope", "--activity", "scope");
@@ -216,6 +211,7 @@ test("enter, accept, and exit produce a valid journal", async (t) => {
   const exited = await run(context, "exit", "--stage", "Scope", "--activity", "scope");
   assert.deepEqual(kinds(exited), ["activity.completed", "stage.completed"]);
   assert.ok(!("feedback" in exited), "the receipt carries no feedback");
+  for (const receipt of [entered, accepted, exited]) assert.ok(!("sync" in receipt), "the receipt carries no sync");
 
   const validation = await validateLifecycleJournal(context.journalPath);
   assert.equal(validation.valid, true, JSON.stringify(validation.errors));
@@ -227,7 +223,7 @@ test("enter, accept, and exit produce a valid journal", async (t) => {
 });
 
 test("the removed feedback flags are usage errors on every subcommand", async (t) => {
-  const context = await fixture({ remote: false });
+  const context = await fixture();
   t.after(() => rm(context.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
   await run(context, "enter", "--stage", "Scope", "--activity", "scope");
   const journal = await readFile(context.journalPath, "utf8");
@@ -254,7 +250,7 @@ test("the removed feedback flags are usage errors on every subcommand", async (t
 });
 
 test("a journal with historical feedback events validates and continues through Close", async (t) => {
-  const context = await fixture({ remote: false });
+  const context = await fixture();
   t.after(() => rm(context.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
   // Written by the pre-MF-1 command: Scope with a recorded rating, Plan skipped, Implement pending.
   await cp(historicalFixture, context.workstreamDirectory, { recursive: true });
@@ -312,23 +308,31 @@ test("rerunning each command changes nothing", async (t) => {
   assert.equal((await validateLifecycleJournal(context.journalPath)).valid, true);
 });
 
-test("a failing remote reports the failure without failing the boundary", async (t) => {
-  const context = await fixture();
+test("a stored artifacts.remote is ignored: stage records locally and status still runs", async (t) => {
+  const context = await fixture({ config: { artifacts: { location: "home", remote: "/nonexistent/artifacts.git" } } });
   t.after(() => rm(context.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
 
-  await run(context, "enter", "--stage", "Scope", "--activity", "scope");
-  await rm(context.remotePath, { recursive: true, force: true });
-
-  const exited = await run(context, "exit", "--stage", "Scope", "--activity", "scope");
-  assert.equal(exited.sync.ok, false);
-  assert.ok(JSON.stringify(exited.sync).length > 0, "the sync failure is reported in the receipt");
-  assert.deepEqual(kinds(exited), ["activity.completed", "stage.completed"]);
+  await mkdir(join(context.workstreamDirectory, "scope"), { recursive: true });
+  await writeFile(join(context.workstreamDirectory, "scope", "alignment.md"), "# Alignment\n");
+  const receipts = [
+    await run(context, "enter", "--stage", "Scope", "--activity", "scope"),
+    await run(context, "accept", "--stage", "Scope", "--activity", "scope", "--artifact", "scope/alignment.md"),
+    await run(context, "exit", "--stage", "Scope", "--activity", "scope"),
+  ];
+  for (const receipt of receipts) {
+    assert.equal(receipt.storeMode, "home");
+    assert.ok(!("sync" in receipt), "the receipt carries no sync");
+  }
+  assert.deepEqual(kinds(receipts[2]), ["activity.completed", "stage.completed"]);
   assert.equal((await validateLifecycleJournal(context.journalPath)).valid, true);
+  await assert.rejects(stat(join(context.home, ".git")), { code: "ENOENT" });
 
   const report = JSON.parse(
     (await execFile(process.execPath, [cli, "artifacts", "status", "--cwd", context.repo], { env: context.env })).stdout,
   );
-  assert.deepEqual(report.unsynced, [WORKSTREAM], "the unsynced workstream is left for status");
+  assert.equal(report.ok, true);
+  assert.equal(report.storeMode, "home");
+  assert.ok(!("unsynced" in report) && !("remote" in report));
 });
 
 test("host detection records executionRef only when a known session variable is set", async (t) => {
@@ -339,7 +343,7 @@ test("host detection records executionRef only when a known session variable is 
     assert.deepEqual(detectExecutionRef({ [sessionVariable]: "session-1" }), { host, emittingSessionId: "session-1" });
   }
 
-  const context = await fixture({ remote: false });
+  const context = await fixture();
   t.after(() => rm(context.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
 
   const withoutHost = await run(context, "enter", "--stage", "Scope", "--activity", "scope");
@@ -374,7 +378,7 @@ test("idempotency keys are derived, stage-scoped where the stage owns the event,
 });
 
 test("the return subcommand wraps a correction episode end to end", async (t) => {
-  const context = await fixture({ remote: false });
+  const context = await fixture();
   t.after(() => rm(context.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
 
   await run(context, "enter", "--stage", "Scope", "--activity", "scope");
@@ -439,7 +443,7 @@ test("the return subcommand wraps a correction episode end to end", async (t) =>
 });
 
 test("a Close exit ends the workstream in one command", async (t) => {
-  const context = await fixture({ remote: false });
+  const context = await fixture();
   t.after(() => rm(context.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
 
   for (const [stage, activity] of [
@@ -466,7 +470,7 @@ test("a Close exit ends the workstream in one command", async (t) => {
 });
 
 test("Close command requires explicit approved gap and retains the observation", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
   await writeFile(join(c.workstreamDirectory, "close.md"), "# Approved gap evidence\n");
   for (const [stage, activity] of [["Scope", "scope"], ["Plan", "planning"], ["Implement", "phase"]]) {
@@ -549,7 +553,7 @@ test("one stage attempt takes a second activity, in Plan and in Verify", async (
 });
 
 test("rerunning a subcommand from a different host session is still a duplicate", async (t) => {
-  const context = await fixture({ remote: false });
+  const context = await fixture();
   t.after(() => rm(context.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
 
   // MyFlow stages span sessions by construction: a stage entered in one session is resumed
@@ -625,7 +629,7 @@ async function journeyToVerify(context) {
 }
 
 test("intent-first correction resumes Verify with an immutable observation and safe cross-session retry", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await journeyToVerify(c);
   await evidence(c);
@@ -669,7 +673,7 @@ test("intent-first correction resumes Verify with an immutable observation and s
 });
 
 test("record-only provisional correction reconciles later truthful attempts, not historical bytes", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await journeyToVerify(c);
   await evidence(c);
@@ -701,7 +705,7 @@ test("record-only provisional correction reconciles later truthful attempts, not
 });
 
 test("observation ID retries check evidence bytes even when --artifact is omitted", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await journeyToVerify(c); await evidence(c);
   const original = await run(c, "correct", "--action", "observe", "--stage", "Verify", "--activity", "verification",
@@ -722,7 +726,7 @@ test("observation ID retries check evidence bytes even when --artifact is omitte
 });
 
 test("same-episode reroute resolves only with initial route and final owner's accepted evidence", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await journeyToVerify(c); await evidence(c);
   const initial = await run(c, "correct", "--action", "route", "--stage", "Verify", "--activity", "verification",
@@ -759,7 +763,7 @@ test("same-episode reroute resolves only with initial route and final owner's ac
 });
 
 test("named next slice starts Plan without correction or invented acceptance", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await evidence(c, "scope.md"); await evidence(c, "design.md"); await evidence(c, "plan.md");
   await run(c, "enter", "--stage", "Scope", "--activity", "scope");
@@ -789,7 +793,7 @@ test("named next slice starts Plan without correction or invented acceptance", a
 });
 
 test("ended attempt rejects new accept, enter and exit without claiming a stage", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await evidence(c);
   await run(c, "enter", "--stage", "Scope", "--activity", "scope");
@@ -805,7 +809,7 @@ test("ended attempt rejects new accept, enter and exit without claiming a stage"
 });
 
 test("completed Scope revision and linked resolution have no fictional Plan visit", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await evidence(c);
   await run(c, "enter", "--stage", "Scope", "--activity", "scope");
@@ -830,7 +834,7 @@ test("completed Scope revision and linked resolution have no fictional Plan visi
 });
 
 test("nested child validates locally before parent resumes and closes child-first", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await journeyToVerify(c);
   await evidence(c); await evidence(c, "child.md");
@@ -867,7 +871,7 @@ test("nested child validates locally before parent resumes and closes child-firs
 });
 
 test("post-terminal finding routes independently of prior pending route", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await journeyToVerify(c);
   await evidence(c);
@@ -888,7 +892,7 @@ test("post-terminal finding routes independently of prior pending route", async 
 });
 
 test("assessed supersession ends the detecting attempt and its retry is a duplicate", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await journeyToVerify(c);
   await evidence(c);
@@ -912,7 +916,7 @@ test("assessed supersession ends the detecting attempt and its retry is a duplic
 });
 
 test("latest advanced Verify can route a post-terminal finding at the command boundary", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await journeyToVerify(c); await evidence(c);
   const exit = await run(c, "exit", "--stage", "Verify", "--activity", "verification");
@@ -927,7 +931,7 @@ test("latest advanced Verify can route a post-terminal finding at the command bo
 });
 
 test("Verify to Plan command cannot assess or resume before corrective Implement completes", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await journeyToVerify(c); await evidence(c);
   const route = await run(c, "correct", "--action", "route", "--stage", "Verify", "--activity", "verification",
@@ -948,7 +952,7 @@ test("Verify to Plan command cannot assess or resume before corrective Implement
 });
 
 test("same-stage Plan correction returns to design within the original attempt", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await run(c, "enter", "--stage", "Scope", "--activity", "scope");
   await run(c, "exit", "--stage", "Scope", "--activity", "scope");
@@ -985,7 +989,7 @@ test("same-stage Plan correction returns to design within the original attempt",
 });
 
 test("distinct findings in one evidence file have separate selectors and stable conflicting retries", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await journeyToVerify(c); await evidence(c);
   const base = ["correct", "--action", "route", "--stage", "Verify", "--activity", "verification",
@@ -1004,23 +1008,22 @@ test("distinct findings in one evidence file have separate selectors and stable 
   await assert.rejects(run(c, ...base.map((value) => value === "first defect" ? "changed defect" : value)), /rewrite|conflict/);
 });
 
-test("observation remains local and reports remote sync failure", async (t) => {
+test("an observation is recorded locally and its receipt carries no sync", async (t) => {
   const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await run(c, "enter", "--stage", "Scope", "--activity", "scope");
   await evidence(c);
-  await rm(c.remotePath, { recursive: true, force: true });
   const observed = await run(c, "correct", "--action", "observe", "--stage", "Scope", "--activity", "scope",
     "--artifact", "finding.md", "--finding", "authorized work awaiting route", "--owner", "scope owner");
   assert.equal(observed.disposition, "provisional");
-  assert.equal(observed.sync.ok, false);
+  assert.ok(!("sync" in observed));
   const validation = await validateLifecycleJournal(c.journalPath);
   assert.equal(validation.valid, true);
   assert.deepEqual(validation.state.unresolvedObservations.map(({ observationId }) => observationId), [observed.observationId]);
 });
 
 test("semantic Plan design entry switches to planning without a second stage entry", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await journeyToVerify(c); await evidence(c);
   const route = await run(c, "correct", "--action", "route", "--stage", "Verify", "--activity", "verification",
@@ -1036,7 +1039,7 @@ test("semantic Plan design entry switches to planning without a second stage ent
 });
 
 test("invalid change-kind owner rejects before observation; authorized blocked route remains provisional", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true }));
   await journeyToVerify(c); await evidence(c);
   const flags = ["correct", "--action", "route", "--stage", "Verify", "--activity", "verification", "--artifact", "finding.md",
@@ -1053,7 +1056,7 @@ test("invalid change-kind owner rejects before observation; authorized blocked r
 });
 
 test("a decision request keeps Verify blocked until resume unblocks, exits, and enters the owning stage", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
   const journal = new URL("../skills/myflow/scripts/lifecycle-journal.mjs", import.meta.url).pathname;
   const record = (kind, key, ...extra) => execFile(process.execPath, [journal, kind, "--workstream-id", WORKSTREAM,
@@ -1083,7 +1086,7 @@ test("a decision request keeps Verify blocked until resume unblocks, exits, and 
 });
 
 test("each escalation needs its own stage-blocked key; a reused key records nothing", async (t) => {
-  const c = await fixture({ remote: false });
+  const c = await fixture();
   t.after(() => rm(c.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
   const journal = new URL("../skills/myflow/scripts/lifecycle-journal.mjs", import.meta.url).pathname;
   const record = (kind, key, ...extra) => execFile(process.execPath, [journal, kind, "--workstream-id", WORKSTREAM,

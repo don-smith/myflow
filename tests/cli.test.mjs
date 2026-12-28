@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -109,22 +109,93 @@ test("stage matches stage-boundary for usage errors and for a recorded stage ent
     const result = spawnSync(process.execPath, [script, ...prefix, "enter", "--stage", "Scope", "--activity", "scope",
       "--workstream", "cli-demo", "--repository-root", project], { cwd: project, env, encoding: "utf8", timeout: 60_000 });
     assert.equal(result.status, 0, result.stderr);
-    // Store sync commits carry a time, so their hashes differ between projects.
-    return JSON.parse(result.stdout.replaceAll(root, "<root>"), (key, value) => (key === "commit" ? "<commit>" : value));
+    return JSON.parse(result.stdout.replaceAll(root, "<root>"));
   };
   const viaCli = enter(join(scratch, "stage-cli"), cli, ["stage"]);
   const viaScript = enter(join(scratch, "stage-direct"), direct.stage, []);
   assert.ok(viaCli.events.length > 0);
+  assert.ok(!("sync" in viaCli), "a stage receipt carries no sync");
   assert.deepEqual(viaCli, viaScript);
 });
 
-test("artifacts keeps its commands and usage", () => {
+test("artifacts keeps init, import and status, and its usage", () => {
   const status = node(cli, ["artifacts", "status", "--cwd", repo]);
   assert.equal(status.status, 0, status.stderr);
   assert.equal(JSON.parse(status.stdout).ok, true);
   const usage = node(cli, ["artifacts", "bogus"]);
   assert.equal(usage.status, 2);
   assert.match(usage.stderr, /^usage: myflow artifacts <command>/);
+  assert.match(usage.stderr, /init \[--location home\|checkout\]\n/);
+  assert.doesNotMatch(usage.stderr, /sync|pull|remote/);
+  assert.match(node(cli, []).stderr, /artifacts <init\|import\|status>/);
+});
+
+test("artifacts sync, pull, --remote and --no-remote exit 2 and say sync was removed", () => {
+  for (const args of [
+    ["sync", "--workstream", "alpha"],
+    ["sync", "--all"],
+    ["pull"],
+    ["init", "--remote", "git@example.com:me/artifacts.git"],
+    ["init", "--location", "home", "--no-remote"],
+  ]) {
+    const result = node(cli, ["artifacts", ...args, "--cwd", repo]);
+    assert.equal(result.status, 2, args.join(" "));
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "artifact sync was removed from MyFlow; sync the MyFlow home with your own tool\n");
+  }
+});
+
+test("artifacts and stage run no Git against the MyFlow home and reach no remote", () => {
+  // A `git` first on the PATH records each call, then runs the real Git. The
+  // repository's identity still needs Git; nothing else may call it.
+  const root = join(scratch, "no-git");
+  const tools = join(root, "tools");
+  const log = join(root, "git-calls.log");
+  const userHome = join(root, "home");
+  const myflowHome = join(userHome, ".myflow");
+  const project = join(root, "project");
+  mkdirSync(tools, { recursive: true });
+  mkdirSync(project);
+  const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  writeFileSync(join(tools, "git"), `#!/bin/sh\nprintf '%s\\t%s\\n' "$(pwd -P)" "$*" >> '${log}'\nexec '${realGit}' "$@"\n`, { mode: 0o755 });
+  const env = { ...environment, HOME: userHome, USERPROFILE: userHome, MYFLOW_HOME: myflowHome };
+  const inProject = (...args) => execFileSync(realGit, args, { cwd: project, env, stdio: "ignore" });
+  inProject("init", "--quiet", "-b", "main");
+  inProject("remote", "add", "origin", "https://github.com/acme/widgets.git");
+  const checkoutWorkstream = join(project, ".myflow", "workstreams", "moved");
+  mkdirSync(checkoutWorkstream, { recursive: true });
+  writeFileSync(join(checkoutWorkstream, "workstream.md"), "# Moved\n");
+  writeFileSync(log, "");
+
+  const recorded = { ...env, PATH: `${tools}:${env.PATH}` };
+  const myflow = (...args) => {
+    const result = spawnSync(process.execPath, [cli, ...args], { cwd: project, env: recorded, encoding: "utf8", timeout: 60_000 });
+    assert.equal(result.status, 0, `myflow ${args.join(" ")}: ${result.stdout}${result.stderr}`);
+    return JSON.parse(result.stdout);
+  };
+  myflow("artifacts", "init", "--location", "home", "--cwd", project);
+  assert.equal(myflow("artifacts", "import", "--cwd", project).results[0].status, "imported");
+  assert.equal(myflow("artifacts", "status", "--cwd", project).storeMode, "home");
+  const workstream = join(myflowHome, "repositories", "github.com", "acme", "widgets", "workstreams", "moved");
+  mkdirSync(join(workstream, "scope"), { recursive: true });
+  writeFileSync(join(workstream, "scope", "alignment.md"), "# Alignment\n");
+  const boundary = ["--stage", "Scope", "--activity", "scope", "--workstream", "moved", "--repository-root", project];
+  for (const receipt of [
+    myflow("stage", "enter", ...boundary),
+    myflow("stage", "accept", ...boundary, "--artifact", "scope/alignment.md"),
+    myflow("stage", "exit", ...boundary),
+  ]) assert.ok(!("sync" in receipt), "a stage receipt carries no sync");
+
+  const calls = readFileSync(log, "utf8").split("\n").filter(Boolean).map((line) => {
+    const [cwd, args] = line.split("\t");
+    return { cwd, args };
+  });
+  assert.ok(calls.length > 0, "the recording git was on the PATH");
+  for (const call of calls) {
+    assert.ok(!call.cwd.startsWith(myflowHome) && !call.args.includes(myflowHome), `Git ran against the MyFlow home: ${JSON.stringify(call)}`);
+    assert.match(call.args, /^(rev-parse|config --get remote\.origin\.url)\b/, `only repository identity may call Git: ${JSON.stringify(call)}`);
+  }
+  assert.equal(existsSync(join(myflowHome, ".git")), false);
 });
 
 test("version prints what lib/version.mjs resolves", () => {

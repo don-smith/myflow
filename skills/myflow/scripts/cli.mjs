@@ -7,7 +7,7 @@
  *   myflow map <discover|target> [--cwd <directory>] [--map <path>]
  *   myflow stage <enter|accept|exit|return|correct|slice|approve-audit-gap> ...
  *   myflow journal <validate|<event command>> ...
- *   myflow artifacts <init|sync|import|pull|status> ...
+ *   myflow artifacts <init|import|status> ...
  *   myflow version
  *   myflow setup [--bin <directory>] [--agent claude|agents]... [--no-links] [--dry-run]
  *   myflow doctor [--cwd <directory>]
@@ -33,7 +33,7 @@ export const usage = `usage: myflow <command> [arguments]
   map <discover|target> [--cwd <directory>] [--map <path>]
   stage <enter|accept|exit|return|correct|slice|approve-audit-gap> ...
   journal <validate|<event command>> ...
-  artifacts <init|sync|import|pull|status> [--cwd <directory>] ...
+  artifacts <init|import|status> [--cwd <directory>] ...
   version
   setup [--bin <directory>] [--agent claude|agents]... [--no-links] [--dry-run]
   doctor [--cwd <directory>]
@@ -43,63 +43,44 @@ export const usage = `usage: myflow <command> [arguments]
 Run a command group with no arguments to see its own usage.`;
 
 const artifactsUsage = `usage: myflow artifacts <command> [--cwd <directory>]
-  init [--location home|checkout] [--remote <url> | --no-remote]
-  sync (--workstream <id> | --all | --path <store-path>...)
+  init [--location home|checkout]
   import [--workstream <id>]
-  pull
   status`;
+
+const SYNC_REMOVED = "artifact sync was removed from MyFlow; sync the MyFlow home with your own tool";
 
 const VALUE_FLAGS = new Map([
   ["--cwd", "cwd"],
   ["--location", "location"],
-  ["--remote", "remote"],
   ["--workstream", "workstream"],
-  ["--path", "paths"],
-]);
-const BOOLEAN_FLAGS = new Map([
-  ["--all", "all"],
-  ["--no-remote", "noRemote"],
 ]);
 const ALLOWED = {
-  init: ["cwd", "location", "remote", "noRemote"],
-  sync: ["cwd", "workstream", "all", "paths"],
+  init: ["cwd", "location"],
   import: ["cwd", "workstream"],
-  pull: ["cwd"],
   status: ["cwd"],
 };
 
-function usageError() {
-  const error = new Error(artifactsUsage);
+function usageError(message = artifactsUsage) {
+  const error = new Error(message);
   error.code = "USAGE";
   return error;
 }
 
 function parseArtifactsArguments(arguments_) {
   const [command, ...rest] = arguments_;
+  if (["sync", "pull"].includes(command) || rest.includes("--remote") || rest.includes("--no-remote")) {
+    throw usageError(SYNC_REMOVED);
+  }
   if (!Object.hasOwn(ALLOWED, command)) throw usageError();
-  const options = { command, paths: [] };
+  const options = { command };
   for (let index = 0; index < rest.length; index += 1) {
-    const flag = rest[index];
-    if (BOOLEAN_FLAGS.has(flag)) {
-      options[BOOLEAN_FLAGS.get(flag)] = true;
-      continue;
-    }
-    const name = VALUE_FLAGS.get(flag);
+    const name = VALUE_FLAGS.get(rest[index]);
     const value = rest[index + 1];
-    if (!name || value === undefined) throw usageError();
-    if (name === "paths") options.paths.push(value);
-    else options[name] = value;
+    if (!name || value === undefined || !ALLOWED[command].includes(name)) throw usageError();
+    options[name] = value;
     index += 1;
   }
-  for (const [name, value] of Object.entries(options)) {
-    if (name === "command" || (name === "paths" && value.length === 0)) continue;
-    if (!ALLOWED[command].includes(name)) throw usageError();
-  }
-  if (options.remote !== undefined && options.noRemote) throw usageError();
   if (options.location !== undefined && !["home", "checkout"].includes(options.location)) throw usageError();
-  if (command === "sync" && [options.workstream !== undefined, options.all === true, options.paths.length > 0].filter(Boolean).length !== 1) {
-    throw usageError();
-  }
   options.cwd = resolve(options.cwd ?? process.cwd());
   return options;
 }
@@ -113,34 +94,21 @@ async function artifacts(arguments_, { invokedPath, stdout, stderr }) {
     return 2;
   }
 
-  const { importWorkstreams, init, pull, status, sync } = await import("./lib/artifact-store.mjs");
+  const { importWorkstreams, init, status } = await import("./lib/artifact-store.mjs");
   const common = { cwd: options.cwd, env: process.env, invokedPath };
   try {
     let result;
     switch (options.command) {
       case "init":
-        result = await init({
-          ...common,
-          location: options.location,
-          remote: options.noRemote ? null : options.remote,
-        });
-        break;
-      case "sync":
-        result = await sync({ ...common, workstream: options.workstream, all: options.all, paths: options.paths });
+        result = await init({ ...common, location: options.location });
         break;
       case "import":
         result = await importWorkstreams({ ...common, workstream: options.workstream });
-        break;
-      case "pull":
-        result = await pull(common);
         break;
       default:
         result = await status(common);
     }
     stdout.write(`${JSON.stringify(result)}\n`);
-    for (const warning of [...(result.warnings ?? []), ...(result.results ?? []).flatMap(({ warnings = [] }) => warnings)]) {
-      stderr.write(`warning: ${warning}\n`);
-    }
     return result.ok ? 0 : 1;
   } catch (error) {
     stdout.write(`${JSON.stringify({ ok: false, error: { code: error.code ?? "ERROR", message: error.message } })}\n`);

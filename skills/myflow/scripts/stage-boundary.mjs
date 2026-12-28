@@ -3,10 +3,10 @@
 /**
  * MyFlow stage-boundary command.
  *
- * One command records everything a stage does at its boundary: the lifecycle events
- * and the artifact sync. Stage skills call it and supply facts they already know — the
- * workstream, the stage, the activity, the artifact. They never invent an idempotency
- * key and never choose an event order, because both are derived here.
+ * One command records the lifecycle events a stage writes at its boundary. Stage
+ * skills call it and supply facts they already know — the workstream, the stage, the
+ * activity, the artifact. They never invent an idempotency key and never choose an
+ * event order, because both are derived here.
  *
  * Usage: every subcommand takes the same four flags, and each line below adds its own.
  *   myflow stage <enter|accept|exit|return|correct|slice>
@@ -31,7 +31,7 @@ import { realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { resolveWorkstreamRoot, sync } from "./lib/artifact-store.mjs";
+import { resolveWorkstreamRoot } from "./lib/artifact-store.mjs";
 import { detectExecutionRef } from "./lib/host-detection.mjs";
 import {
   ACTIVITY_BY_STAGE,
@@ -244,25 +244,6 @@ async function record(context, { kind, canonicalStage, owningActivity, action, d
   return result.event;
 }
 
-/**
- * Sync the workstream to the configured store. Never throws: a boundary is recorded
- * locally whether or not the remote is reachable, and `myflow artifacts status` reports
- * what is still unsynced.
- */
-async function syncWorkstream(context) {
-  try {
-    const result = await sync({
-      cwd: context.repositoryRoot,
-      env: context.environment,
-      invokedPath: context.invokedPath,
-      workstream: context.workstreamId,
-    });
-    return { ok: result.ok, storeMode: result.storeMode, ...(result.skipped ? { skipped: result.skipped } : {}), results: result.results };
-  } catch (error) {
-    return { ok: false, error: error.message };
-  }
-}
-
 async function enter(context, options) {
   const { canonicalStage, owningActivity } = options;
   assertStageAndActivity(canonicalStage, owningActivity);
@@ -344,7 +325,7 @@ async function enter(context, options) {
     attemptOrdinal,
   });
 
-  return { sync: await syncWorkstream(context) };
+  return {};
 }
 
 async function accept(context, options) {
@@ -371,7 +352,7 @@ async function accept(context, options) {
     attemptOrdinal: attempt.ordinal,
     artifactPath: options.artifactPath,
   });
-  return { sync: await syncWorkstream(context) };
+  return {};
 }
 
 async function exit(context, options) {
@@ -409,7 +390,7 @@ async function exit(context, options) {
       attemptOrdinal: attempt.ordinal,
     });
   }
-  return { sync: await syncWorkstream(context) };
+  return {};
 }
 
 function activeEpisodeId(state) {
@@ -608,8 +589,7 @@ function semanticReceipt(context, state, observation, disposition, cause, nextAc
 
 async function finishSemantic(context, observation, disposition, cause, nextAction) {
   const state = await loadState(context.journalPath);
-  return { ...semanticReceipt(context, state, observation, disposition, cause, nextAction),
-    sync: await syncWorkstream(context) };
+  return semanticReceipt(context, state, observation, disposition, cause, nextAction);
 }
 
 async function enterSemanticAttempt(context, stage, activity, identity) {
@@ -777,8 +757,7 @@ async function approveAuditGap(context, options) {
     observationId: options.observationId, gapName: options.gapName, approvedBy: options.approvedBy,
     followUpDestination: options.followUpDestination, closeArtifactEventId: options.closeArtifactEventId,
   }, "audit-gap-approved", options.observationId);
-  return { unresolvedIds: (await loadState(context.journalPath)).unresolvedObservations.map(({ observationId }) => observationId),
-    sync: await syncWorkstream(context) };
+  return { unresolvedIds: (await loadState(context.journalPath)).unresolvedObservations.map(({ observationId }) => observationId) };
 }
 
 async function slice(context, options) {
@@ -811,14 +790,13 @@ const COMMANDS = { enter, accept, exit, return: returnEvent, correct, slice, "ap
  * Run one stage-boundary command.
  *
  * @returns {Promise<object>} the JSON receipt: the derived keys, every event appended,
- *   whether each was a duplicate, and the sync result
+ *   and whether each was a duplicate
  */
 export async function runStageBoundary(options) {
   const run = COMMANDS[options.command];
   if (!run) throw usageError(`unknown command: ${options.command}`);
   const context = await boundaryContext(options);
   const outcome = await run(context, options);
-  if (context.receipts.length && !outcome.sync) outcome.sync = await syncWorkstream(context);
   return {
     schemaVersion: STAGE_BOUNDARY_SCHEMA_VERSION,
     command: options.command,

@@ -39,7 +39,7 @@ export const ARTIFACT_LOCATIONS = Object.freeze(["home", "checkout"]);
 
 /**
  * Returns the developer's artifact settings, or undefined when none are
- * configured. `remote` is a Git URL or null for `none`.
+ * configured. A stored `artifacts.remote` is no longer used and is ignored.
  */
 export function readArtifactConfig(home = myflowHome()) {
   const artifacts = readMyflowConfig(home)?.artifacts;
@@ -47,8 +47,7 @@ export function readArtifactConfig(home = myflowHome()) {
   if (!ARTIFACT_LOCATIONS.includes(artifacts.location)) {
     throw new Error(`artifacts.location must be one of ${ARTIFACT_LOCATIONS.join(", ")}`);
   }
-  const remote = artifacts.remote && artifacts.remote !== "none" ? artifacts.remote : null;
-  return { location: artifacts.location, remote };
+  return { location: artifacts.location };
 }
 
 /**
@@ -65,12 +64,13 @@ export function writeMyflowConfig(home, config) {
   renameSync(temporary, destination);
 }
 
-export function writeArtifactConfig(home, { location, remote }) {
+/** Writes `artifacts.location`, keeping every other key as it is. */
+export function writeArtifactConfig(home, { location }) {
   if (!ARTIFACT_LOCATIONS.includes(location)) {
     throw new Error(`artifacts.location must be one of ${ARTIFACT_LOCATIONS.join(", ")}`);
   }
   const config = readMyflowConfig(home) ?? {};
-  config.artifacts = { ...config.artifacts, location, remote: remote ?? "none" };
+  config.artifacts = { ...config.artifacts, location };
   writeMyflowConfig(home, config);
   return config;
 }
