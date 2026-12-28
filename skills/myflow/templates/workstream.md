@@ -10,6 +10,8 @@ repository_map: {resolved repository-map path from myflow map discover}
 branch: "{branch name | trunk/current checkout}"
 worktree: "{path | current checkout}"
 flow_item_type: unknown # feature | defect | debt | risk | unknown
+ticket: "{ticket link | none}" # the ticket this work implements, such as cloudless://team.cloudless.backlog.team/tickets/<id>, or none
+alignment_document: "{link | path}" # the shared alignment document: a cloudless:// document link or a file path; omit to use the scope/ record
 ---
 
 # {Workstream title}

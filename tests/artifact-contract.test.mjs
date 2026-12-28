@@ -156,6 +156,7 @@ const shouldRuleSites = [
   "skills/verify/templates/validation.md",
   "docs/index.html",
   "docs/myflow-workflow-status-and-alignment.md",
+  "skills/scope/templates/alignment-document.md",
 ];
 
 const assertShouldExceptionKept = (path, text) => {

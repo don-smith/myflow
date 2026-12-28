@@ -20,6 +20,8 @@ For non-trivial work, Scope creates or updates:
   scope/<timestamp>_<topic>.md
 ```
 
+The shared sections of the alignment go in a **shared alignment document** that collaborators can edit, when the repository has a home for one. The `scope/` file is the **Scope record**: MyFlow's own agent-facing record, which links the shared document.
+
 The workstream root is the `workstreams` directory the artifact-store resolver reports as `workstreamRoot`; the resolver-selected repository map may provide a repository-specific root and branch/worktree policy.
 
 A truly trivial, uninterrupted change may remain in conversation. It is not resumable. If it expands or pauses, create a lightweight plan before continuing.
@@ -31,6 +33,7 @@ A truly trivial, uninterrupted change may remain in conversation. It is not resu
 ## 1. Read repository context
 
 1. Start at the Git root. Run `myflow map discover --cwd <git-root>`, record the resolved map path, and read it when `found`. Follow its mapped operating instructions and artifact policy. If it is missing or stale for needed work, recommend `onboard`; do not invent repository policy.
+   When the map's `Tracker` is `none` or missing, open with a prominent warning: **No tracker is mapped. Follow-ups from this workstream won't be tracked, and Verify will ask for approval before keeping them only in its report.**
 2. Read user-provided tickets, notes, or named files fully. Do not launch broad codebase exploration by default.
 3. Ask for a short description when no usable input is provided.
 
@@ -48,6 +51,8 @@ Here is my current frame:
 - Known constraints:
 - What we still need to settle:
 ```
+
+Ask whether an alignment document already exists (a `cloudless://` document link or a mapped file path) and whether the work implements a ticket. Read an existing document as the alignment document reference rule in `../myflow/references/artifact-and-stage-boundary-contract.md` describes, and start the frame from it. Ask whether the work changes UI, and record the answer as `ui_changes` (`yes` or `no`).
 
 Ask focused questions until the work has, at minimum:
 
@@ -126,19 +131,26 @@ For lightweight work, record the expected Plan design disposition as `locked int
 
 For a non-trivial workstream:
 
-1. Read `templates/alignment.md` relative to this skill.
-2. Write or update `<workstream-root>/<workstream-id>/scope/<timestamp>_<topic>.md`.
+1. Write the shared alignment document from `templates/alignment-document.md` relative to this skill:
+   - **Adopt** a document the developer named: update it in place.
+   - Otherwise **create** one in the map's alignment-document home: through the `cloudless` skill for a Collection, or as a file in a mapped folder. When the map says `decide per workstream`, ask where.
+   - When the map has no alignment home (`none` or missing), keep the shared sections in the Scope record and say so to the developer.
+2. Always write the Scope record from `templates/alignment.md` relative to this skill, at `<workstream-root>/<workstream-id>/scope/<timestamp>_<topic>.md`. When the developer accepts the alignment, fill its "Accepted shared document" line.
 3. Fill the common checkpoint and rehydration information using `skills/myflow/templates/stage-context-checkpoint.md`.
-4. Update `workstream.md` so Scope is `ready` or `blocked`, it identifies the alignment artifact as authoritative, and it records the selected next action.
+4. Update `workstream.md` so Scope is `ready` or `blocked`, it identifies the Scope record as authoritative, and it records the selected next action. Record `alignment_document` and `ticket` in `workstream.md`; leave `alignment_document` out when there is no shared document.
 
-The alignment artifact must include: intent, desired outcome, non-goals, acceptance criteria in Must, Should, and Explicitly deferred tiers, optional appetite, optional Flow Item type, risk level/triggers, classification, selected depth, decisions/provenance, open questions, selected specialists, and suggested next action.
+When `ui_changes: yes`, record an existing mock-up link in `ui_mockup`, or offer to create one through the `cloudless` skill: an Exhibits Draft, then publish it where the Exhibits Port is enabled, or the developer shares it from the Exhibits UI. Plan won't hand off to Implement while `ui_changes: yes` and no mock-up is linked, so say this when the mock-up is still missing.
+
+The shared alignment document must include: intent, desired outcome, non-goals, acceptance criteria in Must, Should, and Explicitly deferred tiers, optional appetite, `ui_changes`, and the ticket and mock-up links.
+
+The Scope record must include: `alignment_document` and the accepted version, optional Flow Item type, risk level/triggers, classification, selected depth, decisions/provenance, open questions, selected specialists, and suggested next action. With no shared document, it also holds the shared document's content.
 
 ## Stage boundary
 
-Record this stage with `myflow stage`. Pass `--repository-root <git-root>` on every subcommand — the same `<git-root>` resolved in step 1 — because the command otherwise records against its working directory, which may not be the target repository. It derives every idempotency key and syncs the workstream; never write lifecycle JSONL directly.
+Record this stage with `myflow stage`. Pass `--repository-root <git-root>` on every subcommand — the same `<git-root>` resolved in step 1 — because the command otherwise records against its working directory, which may not be the target repository. It derives every idempotency key; never write lifecycle JSONL directly.
 
 - After creating `workstream.md`: `enter --stage Scope --activity scope --workstream <workstream-id> --repository-root <git-root>`. The first entry creates the workstream. Enter a selected research or prototype interval with the same full command and `--activity research` or `--activity prototype` in place of `--activity scope`; it completes the open activity and reuses the open Scope attempt.
-- When the developer accepts the alignment artifact: `accept --artifact <path>`.
+- When the developer accepts the alignment: `accept --stage Scope --activity scope --artifact scope/<record>.md --workstream <workstream-id> --repository-root <git-root>`. The artifact is the Scope record, named by its workstream-relative path.
 - Before leaving Scope: `exit`.
 - When changed evidence returns work to Scope, record the finding and affected criteria in the alignment artifact and manifest. Use `correct --action note` when available, then `enter --stage Scope --activity scope --workstream <workstream-id> --repository-root <git-root>`. Use `--new-attempt` if Scope was the last completed stage. Update the outcome and re-run the affected downstream work. Do not wait for a journal episode or invent a Plan visit.
 
@@ -150,12 +162,12 @@ Report:
 
 - workstream ID and directory;
 - branch/worktree or trunk/current-checkout choice;
-- alignment artifact, if written;
+- the Scope record and the shared alignment document, if written;
 - risk triggers and selected depth;
 - the selected specialist or exact Plan command; and
 - whether a fresh session in the target worktree is recommended.
 
-At a normal stage boundary, a fresh session runs `myflow map discover`, reads the resolved map when found, then reads `workstream.md` and the authoritative alignment artifact. Store the resolved map path in the manifest and artifact frontmatter. Use `handoff` only for an interruption inside Scope.
+At a normal stage boundary, a fresh session runs `myflow map discover`, reads the resolved map when found, then reads `workstream.md`, the authoritative Scope record, and the shared alignment document it links. Store the resolved map path in the manifest and artifact frontmatter. Use `handoff` only for an interruption inside Scope.
 
 ## Guardrails
 

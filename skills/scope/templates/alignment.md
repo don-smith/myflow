@@ -11,9 +11,21 @@ related_artifacts:
   - "{workstream-manifest-path}"
 planning_depth: lightweight # trivial-in-session | lightweight | full
 suggested_next_action: "{skill and artifact path}"
+alignment_document: "{cloudless:// document link | file path | none}" # none: the shared sections stay in this record
+# Only when alignment_document is none; otherwise the shared document holds these:
+ticket: "{ticket link | none}"
+ui_changes: no # yes | no
+ui_mockup: "{mock-up link | none}"
 ---
 
-# Alignment: {topic}
+# Scope record: {topic}
+
+## Shared Alignment Document
+
+- Document: `{alignment_document link or path | none}`
+- Accepted shared document: `{Cloudless document version | file SHA-256}` at `{iso_timestamp}`
+
+When there is no external shared document, the shared sections (Intent and Beneficiary through Appetite) stay in this record. Delete them here when a shared document holds them.
 
 ## Intent and Beneficiary
 
@@ -104,7 +116,7 @@ Rationale: {why this is the next safe action}
 
 ### Working Set
 
-- Current artifact: `{this alignment path}`
+- Current artifact: `{this Scope record path}`; shared document: `{alignment_document | none}`
 - Relevant files / sources: `{paths and why they matter}`
 - Evidence and verification state: {what Scope observed; no implementation verification claimed}
 
@@ -124,8 +136,9 @@ Rationale: {why this is the next safe action}
 
 1. Run the MyFlow repository-map resolver, `myflow map discover --cwd <git-root>`, and read its selected map when `found`
 2. `{workstream-manifest path}` — full
-3. `{this alignment path}` — full
-4. `{selected specialist evidence, if any}`
+3. `{this Scope record path}` — full
+4. The shared alignment document, when `alignment_document` names one — full
+5. `{selected specialist evidence, if any}`
 
 ### Verify Current State
 

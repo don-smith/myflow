@@ -50,7 +50,7 @@ MyFlow separates repository-level knowledge from workstream evidence. A **workst
 | Workstream manifest | `<workstream-root>/<workstream-id>/workstream.md` | Current work and next action, including journal failures |
 | Lifecycle journal | `<workstream-root>/<workstream-id>/lifecycle/events.jsonl` | Append-only history of recorded facts, including older correction episodes |
 | Stage feedback (historical) | `<workstream-root>/<workstream-id>/feedback/events.jsonl` | Private stage ratings and notes from older workstreams; synced with the workstream, never written again |
-| Scope alignment | `<workstream-root>/<workstream-id>/scope/` | Workstream record |
+| Scope record | `<workstream-root>/<workstream-id>/scope/` | Workstream record; holds the alignment itself when there is no shared alignment document |
 | Specialist research | `<workstream-root>/<workstream-id>/research/` | Supporting evidence, when used |
 | Standalone design | `<workstream-root>/<workstream-id>/design/` | Architectural decisions and slices, when needed |
 | Executable plan | `<workstream-root>/<workstream-id>/plan/` | Implementation authority |
@@ -168,7 +168,7 @@ Where frontmatter is used, `kind`, `workstream`, `stage`, `status`, creation/upd
 | Stage | Authoritative output | Required handoff content | Normal next action |
 |---|---|---|---|
 | Onboarding | Repository map; run report; pending evaluation | Confirmed sources, material unknowns, readiness, safe next action | Scope or a recommended specialist |
-| Scope | Alignment artifact | Intent, audience/outcome, non-goals, observable acceptance criteria in Must, Should, and Explicitly deferred tiers, optional appetite, risk/classification, constraints, and selected depth | Design disposition and Plan, optionally through selected specialists |
+| Scope | Scope record, and the shared alignment document when one is used | Intent, audience/outcome, non-goals, observable acceptance criteria in Must, Should, and Explicitly deferred tiers, optional appetite, risk/classification, constraints, and selected depth | Design disposition and Plan, optionally through selected specialists |
 | Plan | Executable plan; standalone design only when justified | Design disposition, implementation phases, verification map, commit strategy, manual checks, and rehydration | Fresh session → Implement |
 | Implement | Updated plan checkpoint or implementation summary; phase commits | Completed phases and commit hashes, checks/evidence, deviations, remaining manual verification, current working tree state; the same parent session immediately loads Verify (invoking `verify` by hand is recovery/rehydration only) | Verify |
 | Verify | Validation report, linked review artifact, and manual-verification brief where needed | Verdict, criterion coverage, automated evidence, exact implementation scope, accepted-plan provenance, defects/deviations, and human checks still required | Close, a corrective loop, or a decision request |
@@ -183,6 +183,17 @@ Plan owns the verification map. It connects every applicable acceptance criterio
 Scope sorts the acceptance criteria into tiers. Among acceptance criteria, only a Must criterion is a `must-criterion` trace. A missed Should criterion does not block on its own; it is a follow-up unless another trace holds. Plan maps and checks Should criteria. Each Explicitly deferred item names its destination: a ticket, or `none yet`. Plan lists it as an exclusion and does not map it as work. Criteria are cited by ID, such as `M1` or `S2`. When an alignment does not tier its criteria, every criterion counts as Must.
 
 Plan carries each criterion's tier and does not change it. A tier change is a changed acceptance criterion and returns to Scope. The Scope tier Explicitly deferred differs from Verify's `deferred` status, which marks a finding that a recorded decision defers.
+
+### Alignment document reference
+
+The shared alignment document holds what collaborators shape: intent, outcome, non-goals, tiered acceptance criteria, appetite, and the ticket and UI mock-up links. `alignment_document` in `workstream.md` names it, and every stage reads the alignment through this rule:
+
+- A `cloudless://` document link, such as `cloudless://team.cloudless.documents.team/documents/<id>`, is read and written through the `cloudless` skill in the Workspace the repository map names.
+- Any other value is a file path, read and written as a file. If the file has moved because its document was renamed, look in the same folder for the file whose frontmatter has `workstream: <id>`, use it, and record the new path in `alignment_document`.
+- When `alignment_document` is absent, the stage uses the alignment in the workstream's `scope/` record. Existing workstreams, and repositories with no alignment home, work this way.
+- When the reference cannot be read, the stage stops and names the failing reference.
+
+The Scope record (`scope/<timestamp>_<topic>.md`, `kind: myflow-alignment`) is the artifact `myflow stage accept` records. It states which version of the shared document was accepted: the Cloudless document version for a link, or the file's SHA-256 for a path, with the time. Collaborators may change the shared document after acceptance, so a later digest mismatch is not an error.
 
 ### Design disposition
 
