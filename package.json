@@ -1,6 +1,6 @@
 {
   "name": "myflow",
-  "version": "4.0.1",
+  "version": "5.0.0",
   "description": "MyFlow: an artifact-led, five-stage workflow for AI-assisted software development. Scope, Plan, Implement, Verify, Close.",
   "keywords": [
     "pi-package",
