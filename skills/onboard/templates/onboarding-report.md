@@ -37,6 +37,9 @@ telemetry_trace_id: {trace_id_or_not_configured}
 ## Readiness
 
 - Status: `ready | provisional | blocked`
+- Cloudless: Workspace `{name and ID | none}`; alignment documents `{location | decide per workstream | none}`; UI mock-ups `{location | decide per workstream | none}`
+- Tracker: `{tracker and where tickets go | none}`; decision owner `{person | unknown}`
+- {Only when the tracker is `none` or unanswered:} **No tracker mapped: follow-ups will not be tracked.** Verify will ask the decision owner for approval before keeping them only in its report.
 - Safe next action: {for example: the `scope` skill with a one-line description of the work}
 - Specialist recommended: `{none | domain-modeling | research | prototype | tdd | other}`
 - Rationale: {why this level of readiness is appropriate}
