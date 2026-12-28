@@ -31,7 +31,9 @@ test("the contract states the alignment-reference read rule once", async () => {
   assert.match(section, /`alignment_document`/);
   assert.match(section, /`cloudless:\/\/` document link[^\n]*`cloudless` skill[^\n]*Workspace the repository map names/);
   assert.match(section, /file path[^\n]*read[^\n]*as a file/);
-  assert.match(section, /When `alignment_document` is absent[^\n]*`scope\/`/);
+  assert.match(section, /When `alignment_document` is absent, empty or `none`[^\n]*`scope\/`/);
+  assert.match(section, /file path[^\n]*absolute or relative to the repository root/);
+  assert.match(section, /while `ui_mockup` is empty or `none`/);
   assert.match(section, /cannot be read[^\n]*stop[^\n]*nam[^\n]*reference/i);
   assert.match(section, /later digest mismatch is not an error/i);
 });
@@ -147,4 +149,14 @@ test("Scope's accept usage names the Scope record with its stage and activity", 
   );
   assert.match(scope, /workstream-relative path/);
   assert.doesNotMatch(scope, /syncs the workstream/);
+});
+
+test("Scope names the Scope record or the shared alignment document, never an ambiguous alignment artifact", async () => {
+  const scope = await read("skills/scope/SKILL.md");
+  const body = scope.slice(scope.indexOf("\n---\n", 4));
+  assert.doesNotMatch(body, /alignment artifact/i);
+  assert.match(
+    scope,
+    /record the finding and affected criteria in the shared alignment document, or in the Scope record when there is none, and in the manifest/,
+  );
 });

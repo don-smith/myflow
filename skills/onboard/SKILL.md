@@ -73,7 +73,7 @@ Ask only where an answer changes operation: required checks/manual verification;
 
 Run `myflow artifacts status --cwd <git-root>`. When it reports `configured: false`, ask the developer: should workstream artifacts be kept outside this repository, in their MyFlow home? (`home`, recommended when MyFlow is installed globally) Or next to the code in the checkout, ignored by Git? (`checkout`)
 
-Then run `myflow artifacts init --location <home|checkout>` and report its `warnings`. Syncing the MyFlow home across devices is the person's own choice of tool, outside MyFlow. These settings are personal configuration in `<MYFLOW_HOME>/config/myflow.json`; never write them into the repository map or name a particular artifact repository in repository files. If `status` lists `needsImport`, offer `artifacts import`. If the developer declines to decide, leave the configuration absent; MyFlow then follows the install location.
+Then run `myflow artifacts init --location <home|checkout>` and report its result. Syncing the MyFlow home across devices is the person's own choice of tool, outside MyFlow. These settings are personal configuration in `<MYFLOW_HOME>/config/myflow.json`; never write them into the repository map or name a particular artifact repository in repository files. If `status` lists `needsImport`, offer `artifacts import`. If the developer declines to decide, leave the configuration absent; MyFlow then follows the install location.
 
 ### 7. Write the map and report
 

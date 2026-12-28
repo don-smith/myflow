@@ -74,13 +74,13 @@ Non-goals stay a separate list. A non-goal is never part of this work; an Explic
 
 ## 3. Establish the workstream and checkout path
 
-Before writing a durable alignment artifact, establish a filesystem-safe **workstream ID**. Derive a concise kebab-case ID from the agreed topic, a ticket identifier, or an existing branch when unambiguous. Ask the developer only when it cannot be safely inferred. The ID is stable for the workstream; it is not necessarily the branch name.
+Before writing the Scope record, establish a filesystem-safe **workstream ID**. Derive a concise kebab-case ID from the agreed topic, a ticket identifier, or an existing branch when unambiguous. Ask the developer only when it cannot be safely inferred. The ID is stable for the workstream; it is not necessarily the branch name.
 
 Record the optional `flow_item_type` as `feature`, `defect`, `debt`, `risk`, or `unknown` in `workstream.md`. Use only an explicit developer, ticket, or alignment classification. Do not infer it from prose. Flow Item type describes the value-stream item; implementation risk describes delivery uncertainty. They are separate fields, and `unknown` is valid.
 
 Inspect the current branch, Git root, and repository-map branch/worktree policy. Present the applicable path:
 
-- **Isolated branch/worktree:** when repository policy permits and the developer chooses it, propose a branch such as `feature/<workstream-id>` and a worktree path. Create it before finalizing the durable artifact. Write `workstream.md` and the alignment artifact directly in that worktree; do not copy artifacts between checkouts.
+- **Isolated branch/worktree:** when repository policy permits and the developer chooses it, propose a branch such as `feature/<workstream-id>` and a worktree path. Create it before finalizing the durable artifact. Write `workstream.md` and the Scope record directly in that worktree; do not copy artifacts between checkouts.
 - **Current checkout / trunk:** when the repository uses trunk-based development, policy disallows branches, or the developer declines isolation, create the same workstream directory in the current checkout and record that choice.
 
 Do not force a branch or worktree. Do not create one without confirmation. If a workstream directory already exists, read its manifest and resume or explicitly supersede it instead of silently creating a duplicate.
@@ -104,7 +104,7 @@ Record meaningful decisions with provenance:
   affects: scope | acceptance_criteria | risk | stage_selection | implementation
 ```
 
-Unresolved material questions make the alignment artifact `blocked`; do not conceal them in prose.
+Unresolved material questions make the Scope record `blocked`; do not conceal them in prose.
 
 ## 5. Select depth and specialists
 
@@ -113,12 +113,12 @@ Choose the smallest safe path with the developer:
 | Path | Use when | Scope output / next action |
 |---|---|---|
 | Trivial, in-session | One reversible, known change; known validation; no new/changed interface, dependency, persistence, security, integration, or operational behavior; no expected interruption | State the outcome, acceptance check, and locked-into-existing-architecture conclusion in conversation. Implement directly only while uninterrupted. |
-| Lightweight | Low-risk but worthwhile work, likely to outlive this turn, or needing implementation authority | Write alignment artifact; next action is a lightweight Plan with a design disposition. |
-| Full | Uncertainty, multiple approaches, architectural impact, new pattern/dependency, multi-phase work, or meaningful external/operational risk | Write alignment artifact; select only needed specialists before a standalone Design and Plan. |
+| Lightweight | Low-risk but worthwhile work, likely to outlive this turn, or needing implementation authority | Write the Scope record; next action is a lightweight Plan with a design disposition. |
+| Full | Uncertainty, multiple approaches, architectural impact, new pattern/dependency, multi-phase work, or meaningful external/operational risk | Write the Scope record; select only needed specialists before a standalone Design and Plan. |
 
 Select specialists by evidence rather than forcing a chain:
 
-- `discover` for unresolved requirements, which returns a requirements document in this workstream's `scope/` folder for the alignment artifact to link;
+- `discover` for unresolved requirements, which returns a requirements document in this workstream's `scope/` folder for the Scope record to link;
 - `research` for a specific codebase or external question;
 - `grill-me` for a decision that may affect domain language or ADRs;
 - `prototype` for uncertain behavior or UI;
@@ -152,7 +152,7 @@ Record this stage with `myflow stage`. Pass `--repository-root <git-root>` on ev
 - After creating `workstream.md`: `enter --stage Scope --activity scope --workstream <workstream-id> --repository-root <git-root>`. The first entry creates the workstream. Enter a selected research or prototype interval with the same full command and `--activity research` or `--activity prototype` in place of `--activity scope`; it completes the open activity and reuses the open Scope attempt.
 - When the developer accepts the alignment: `accept --stage Scope --activity scope --artifact scope/<record>.md --workstream <workstream-id> --repository-root <git-root>`. The artifact is the Scope record, named by its workstream-relative path.
 - Before leaving Scope: `exit`.
-- When changed evidence returns work to Scope, record the finding and affected criteria in the alignment artifact and manifest. Use `correct --action note` when available, then `enter --stage Scope --activity scope --workstream <workstream-id> --repository-root <git-root>`. Use `--new-attempt` if Scope was the last completed stage. Update the outcome and re-run the affected downstream work. Do not wait for a journal episode or invent a Plan visit.
+- When changed evidence returns work to Scope, record the finding and affected criteria in the shared alignment document, or in the Scope record when there is none, and in the manifest. Use `correct --action note` when available, then `enter --stage Scope --activity scope --workstream <workstream-id> --repository-root <git-root>`. Use `--new-attempt` if Scope was the last completed stage. Update the outcome and re-run the affected downstream work. Do not wait for a journal episode or invent a Plan visit.
 
 Read `../myflow/references/stage-boundary.md` for the correction options and what happens when a step fails. Preserve earlier attempts and accepted artifacts as history.
 

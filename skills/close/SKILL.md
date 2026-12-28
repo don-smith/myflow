@@ -12,7 +12,7 @@ Close consumes Verify evidence; it does not repeat validation or force ceremonia
 ## Rehydrate
 
 1. Run the repository-map resolver through the `myflow` command: `myflow map discover --cwd <git-root>`. Read its selected map when found.
-2. Read `workstream.md`, the validation report, accepted plan, and current Git state. Do not trust only the validation report's top-level verdict. Follow its linked review artifact and read the review artifact before entering Close.
+2. Read `workstream.md`, the validation report, accepted plan, and current Git state. Read the acceptance criteria by the alignment document reference rule in `../myflow/references/artifact-and-stage-boundary-contract.md`. Do not trust only the validation report's top-level verdict. Follow its linked review artifact and read the review artifact before entering Close.
 3. Without a loop-back, confirm the linked review artifact exists, names the same accepted plan and implementation range or exact implementation scope as the validation report/checkpoint, contains the required review evidence, and has a passing review verdict. After a loop-back, the review evidence is a review chain: the last full review plus each later delta review, each naming the one before it as `prior_review`. A blocked review is never a link. Read every link. Each link names the same accepted plan and contains the required review evidence; together their scopes cover the exact implementation scope in the final Verify report, its `Implementation scope`. Earlier links may fail; the last review in the chain passes, or its only remaining blockers are deferred by a recorded decision that the final Verify report cites. For commit-list review, require the exact scope spec and resolved commit set to match for each link; range base/head alone is insufficient. Missing, failing, blocked, or mismatched review evidence prevents Close and returns to Verify or the recorded corrective owner; in a chain, failing applies to the last link unless it meets the defer rule. A chain whose scopes do not cover the implementation scope, or whose last review neither passes nor meets that defer rule, also prevents Close.
 4. Check every planned slice for its Plan, Implement, and passing Verify evidence, with applicable cumulative checks for the outcome. Confirm that the final Verify report covers all changes since the last correction. List unresolved journal observations separately from unresolved product work. Record an owner and destination for each substantive follow-up; leave incomplete journal recording visible as audit debt. Do not require an assessment, resolved episode, or audit-gap approval to do legitimate work or Close. Neither journal status nor an exception substitutes for passing Verify and linked review evidence.
 5. Determine the closeout path: `<workstream-root>/<workstream-id>/close/<timestamp>_<topic>.md`.
@@ -37,7 +37,7 @@ With the developer, select only actions supported by Verify evidence or mapped r
 - changelog/release preparation only when delivery policy requires it;
 - a closeout summary whenever close decisions, manual evidence, or follow-ups need to remain resumable.
 
-Do not force a retro, memory edit, status rewrite, AGENTS edit, empty tabled file, branch operation, or integration action. Preserve unresolved follow-ups with a destination. Every tracked follow-up has a ticket destination in the tracker the repository map names. A learning artifact or a tabled note holds learnings only, never tracked work.
+Do not force a retro, memory edit, status rewrite, AGENTS edit, empty tabled file, branch operation, or integration action. Preserve unresolved follow-ups with a destination. Every tracked follow-up has a ticket destination in the tracker the repository map names. When the map names no tracker, "Verify report (report-only, approved by <decision owner>)" is the destination for the follow-ups the decision owner approved. A learning artifact or a tabled note holds learnings only, never tracked work.
 
 ## Closeout and delivery
 
@@ -45,7 +45,7 @@ Write/update the closeout summary with Verify verdict, per-slice and applicable 
 
 When `workstream.md` names a `ticket`, offer to set it to `done` and add the closeout reference through the `cloudless` skill. Act only on the person's yes.
 
-If closeout changes exist, use `commit` for one distinct final closeout commit after developer approval. Phase commits are never folded into it. Before release, remind the person that MyFlow no longer syncs artifacts off the machine; their own tool syncs the store. Ask the developer whether to push, merge, create a PR, keep the branch, or defer delivery; follow mapped policy when it exists. Do not infer an integration policy.
+If closeout changes exist, use `commit` for one distinct final closeout commit after developer approval. Phase commits are never folded into it. Before release, when the person has not set up a sync for the MyFlow home, mention that MyFlow does not sync artifacts off the machine. Ask the developer whether to push, merge, create a PR, keep the branch, or defer delivery; follow mapped policy when it exists. Do not infer an integration policy.
 
 ## Completion and correction
 

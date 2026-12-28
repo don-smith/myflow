@@ -68,6 +68,7 @@ test("onboard settles artifact storage without a backup remote", async () => {
 
   assert.match(skill, /myflow artifacts init --location <home\|checkout>/);
   assert.doesNotMatch(skill, /--remote|--no-remote/);
+  assert.doesNotMatch(skill, /report its `warnings`/);
   assert.doesNotMatch(skill, /backed up to a Git repository/i);
   assert.match(skill, /syncing the MyFlow home across devices is the person's own choice of tool, outside MyFlow/i);
 });

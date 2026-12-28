@@ -277,6 +277,19 @@ test("Verify keeps report-only follow-ups only with the decision owner's approva
   assert.doesNotMatch(template, /^- Without a tracker:/m);
 });
 
+test("the no-tracker approval wait blocks with its own key and unblocks with the matching key", async () => {
+  const verify = await read("skills/verify/SKILL.md");
+  assert.match(
+    verify,
+    /record `stage-blocked` through `myflow journal` with `--block-id report-only-approval` and the idempotency key `report-only-approval-<report timestamp>`/,
+  );
+  assert.match(verify, /note the wait in `workstream\.md`/);
+  assert.match(
+    verify,
+    /When approval arrives, record `stage-unblocked` with `--block-id report-only-approval`, the key `report-only-approval-<report timestamp>-done`, and the same stage and activity as the block/,
+  );
+});
+
 test("Verify reads the criteria by the reference rule and routes a changed Must to Scope", async () => {
   const [verify, template] = await Promise.all([
     read("skills/verify/SKILL.md"),
@@ -288,8 +301,9 @@ test("Verify reads the criteria by the reference rule and routes a changed Must 
   assert.match(verify, /Record in the report which shared-document version you read: the Cloudless document version or the file's SHA-256/);
   assert.match(
     verify,
-    /If the Must criteria changed since the version the Scope record says was accepted, report it and route to Scope; do not verify against an unaccepted target/,
+    /Compare the shared document's Must criteria with the Must criteria copied into the accepted plan's "Outcome and Acceptance Criteria"\. If they differ, report it and route to Scope; do not verify against an unaccepted target/,
   );
+  assert.doesNotMatch(verify, /changed since the version the Scope record says was accepted/);
   assert.match(template, /^- Shared document read: `\{Cloudless document version \| file SHA-256 \| n\/a: Scope record\}`; accepted: `\{version from the Scope record\}`$/m);
 });
 
@@ -773,7 +787,7 @@ test("Implement checks the UI mock-up gate before the first phase", async () => 
     implement,
     /Before the first phase, read `ui_changes` and `ui_mockup` by the alignment document reference rule in `\.\.\/myflow\/references\/artifact-and-stage-boundary-contract\.md`/,
   );
-  assert.match(implement, /When `ui_changes: yes` and `ui_mockup` is empty, stop and return to Scope or Plan for the mock-up/);
+  assert.match(implement, /When `ui_changes: yes` and `ui_mockup` is empty or `none`, stop and return to Scope or Plan for the mock-up/);
   assert.doesNotMatch(implement, /whose frontmatter has `workstream: <id>`/);
 });
 

@@ -212,6 +212,29 @@ test("Codex access is read from CODEX_HOME/config.toml", async () => {
   assert.equal((await check(m, "access.codex")).status, "unknown");
 });
 
+test("Codex access depends only on a writable MyFlow home, not on network_access", async () => {
+  const m = readyMachine();
+  const codex = join(m.scratch, "codex-home");
+  mkdirSync(codex);
+  m.env.CODEX_HOME = codex;
+  writeFileSync(join(codex, "config.toml"), [
+    "[sandbox_workspace_write]",
+    `writable_roots = ["${join(m.home, ".myflow")}"]`,
+    "network_access = false",
+    "",
+  ].join("\n"));
+  const granted = await check(m, "access.codex");
+  assert.equal(granted.status, "ok");
+  assert.doesNotMatch(granted.detail, /network/);
+
+  writeFileSync(join(codex, "config.toml"), "[sandbox_workspace_write]\nnetwork_access = true\n");
+  const missing = await check(m, "access.codex");
+  assertProblem(missing, "warn");
+  assert.match(missing.detail, /writable_roots does not include/);
+  assert.doesNotMatch(missing.detail, /network/);
+  assert.doesNotMatch(missing.fix, /network_access/);
+});
+
 test("an edited release warns and names intake", async () => {
   const m = readyMachine();
   writeFileSync(join(m.skillSet, "skills", "scope", "SKILL.md"), "edited\n");

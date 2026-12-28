@@ -56,14 +56,13 @@ codex plugin marketplace add don-smith/myflow
 
 Then install MyFlow from `/plugins` in the Codex CLI, or from the Plugins tab in the ChatGPT desktop app. The repository ships both the portable Agent Plugins manifest (`plugin.json`) and the marketplace catalog Codex reads (`.agents/plugins/marketplace.json`). Skills are invoked as `$scope`, `$plan`, and so on.
 
-Codex's `workspace-write` sandbox blocks writes outside the workspace and blocks the network. MyFlow notices, falls back to storing artifacts in the checkout, and says so. That still works, but the artifacts stay in the checkout until you import them. To let MyFlow use the store directly, allow your MyFlow home and the network in `~/.codex/config.toml`. `myflow doctor` checks both settings under `access.codex`:
+Codex's `workspace-write` sandbox blocks writes outside the workspace. MyFlow notices, falls back to storing artifacts in the checkout, and says so. That still works, but the artifacts stay in the checkout until you import them. To let MyFlow use the store directly, make your MyFlow home writable in `~/.codex/config.toml`. `myflow doctor` checks this setting under `access.codex`:
 
 ```toml
 sandbox_mode = "workspace-write"
 
 [sandbox_workspace_write]
 writable_roots = ["/absolute/path/to/your/home/.myflow"]
-network_access = true
 ```
 
 Without that, nothing is lost: run `myflow artifacts import` later from a session that can write the store.
@@ -169,7 +168,7 @@ To keep artifacts on more than one machine, set up your own sync for `~/.myflow`
 The home store is under `~/.myflow`, outside the repository, so each agent needs permission to write there. `myflow doctor` checks this under `access.claude` and `access.codex`, and gives the exact setting to add.
 
 - **Claude Code** (`access.claude`): add `~/.myflow` to `permissions.additionalDirectories` in `~/.claude/settings.json`, as in [Claude Code](#claude-code).
-- **Codex** (`access.codex`): allow your MyFlow home and the network in `~/.codex/config.toml`, as in [Codex](#codex).
+- **Codex** (`access.codex`): make your MyFlow home writable in `~/.codex/config.toml`, as in [Codex](#codex).
 - **Pi and other agents** (`access.other`) keep no setting that `doctor` can read, so the check is always `unknown`. If an agent asks before it writes outside the repository, allow `~/.myflow` in that agent's own settings.
 
 ## Repository stories

@@ -83,10 +83,27 @@ test("tracked follow-ups go to tickets; learning artifacts and tabled notes hold
   assert.doesNotMatch(close, /destination \(new Scope, mapped backlog, learning artifact, or conscious drop\)/);
 });
 
-test("Close reminds the person before release that MyFlow does not sync artifacts", async () => {
+test("Close mentions that MyFlow does not sync artifacts only when no sync is set up for the MyFlow home", async () => {
+  const close = await readFile("skills/close/SKILL.md", "utf8");
+  const sentence = close.split("\n").find((line) => /does not sync artifacts/.test(line));
+  assert.ok(sentence, "Close mentions that MyFlow does not sync artifacts");
+  assert.match(sentence, /when the person has not set up a sync for the MyFlow home/i);
+  assert.doesNotMatch(close, /no longer syncs/i);
+});
+
+test("Close reads the acceptance criteria by the alignment document reference rule", async () => {
   const close = await readFile("skills/close/SKILL.md", "utf8");
   assert.match(
     close,
-    /Before release, remind the person that MyFlow no longer syncs artifacts off the machine; their own tool syncs the store/,
+    /Read the acceptance criteria by the alignment document reference rule in `\.\.\/myflow\/references\/artifact-and-stage-boundary-contract\.md`/,
+  );
+  assert.ok(!close.includes("whose frontmatter has `workstream: <id>`"), "Close points to the rule without restating it");
+});
+
+test("Close accepts the approved Verify report as the destination for report-only follow-ups when no tracker is mapped", async () => {
+  const close = await readFile("skills/close/SKILL.md", "utf8");
+  assert.match(
+    close,
+    /When the map names no tracker, "Verify report \(report-only, approved by <decision owner>\)" is the destination for the follow-ups the decision owner approved/,
   );
 });

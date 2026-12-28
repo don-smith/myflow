@@ -15,7 +15,7 @@ test("Plan won't mark a plan ready while a UI change has no mock-up", async () =
   const plan = await read("skills/plan/SKILL.md");
   assert.match(
     plan,
-    /Do not mark the plan `ready` while `ui_changes: yes` and `ui_mockup` is empty, in the shared document or, when there is none, the Scope record/,
+    /Do not mark the plan `ready` while `ui_changes: yes` and `ui_mockup` is empty or `none`, in the shared document or, when there is none, the Scope record/,
   );
 });
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile as execFileCallback } from "node:child_process";
-import { chmod, cp, mkdir, mkdtemp, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, readlink, realpath, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -186,6 +186,73 @@ test("import refuses a workstream already in the store and imports the rest", as
   const again = await runCli(context, "import", "--workstream", "alpha");
   assert.equal(again.ok, false);
   assert.equal(again.results[0].status, "refused");
+});
+
+test("import keeps a relative symlink inside a workstream relative, so it resolves in the store", async () => {
+  const context = await fixture();
+  await init({ env: context.env, location: "home" });
+  const checkoutRoot = join(context.repo, ".myflow", "workstreams");
+  await context.writeWorkstreamFile("alpha", "scope/scope.md", "scope\n", checkoutRoot);
+  await mkdir(join(checkoutRoot, "alpha", "plan"), { recursive: true });
+  await symlink("../scope/scope.md", join(checkoutRoot, "alpha", "plan", "alignment.md"));
+
+  const imported = await importWorkstreams({ cwd: context.repo, env: context.env });
+  assert.equal(imported.ok, true, JSON.stringify(imported));
+  const link = join(context.workstreams, "alpha", "plan", "alignment.md");
+  assert.equal(await readlink(link), "../scope/scope.md");
+  assert.equal(await readFile(link, "utf8"), "scope\n");
+});
+
+const asRoot = process.getuid?.() === 0;
+
+test("a failed copy leaves no partial store copy, so a retry imports it", { skip: asRoot }, async () => {
+  const context = await fixture();
+  await init({ env: context.env, location: "home" });
+  const checkoutRoot = join(context.repo, ".myflow", "workstreams");
+  await context.writeWorkstreamFile("alpha", "scope/scope.md", "scope\n", checkoutRoot);
+  const unreadable = await context.writeWorkstreamFile("alpha", "scope/zz-unreadable.md", "secret\n", checkoutRoot);
+  await context.writeWorkstreamFile("beta", "plan/plan.md", "plan\n", checkoutRoot);
+  await chmod(unreadable, 0o000);
+  try {
+    const failed = await importWorkstreams({ cwd: context.repo, env: context.env });
+    assert.equal(failed.ok, false);
+    assert.deepEqual(failed.results.map(({ workstream, status: result }) => [workstream, result]), [
+      ["alpha", "failed"],
+      ["beta", "imported"],
+    ]);
+    await assert.rejects(stat(join(context.workstreams, "alpha")), { code: "ENOENT" });
+    assert.equal(await readFile(join(checkoutRoot, "alpha", "scope", "scope.md"), "utf8"), "scope\n");
+  } finally {
+    await chmod(unreadable, 0o644);
+  }
+
+  const retried = await importWorkstreams({ cwd: context.repo, env: context.env, workstream: "alpha" });
+  assert.equal(retried.ok, true, JSON.stringify(retried));
+  assert.equal(await readFile(join(context.workstreams, "alpha", "scope", "zz-unreadable.md"), "utf8"), "secret\n");
+});
+
+test("a checkout copy that cannot be removed is imported with a warning, and the rest continue", { skip: asRoot }, async () => {
+  const context = await fixture();
+  await init({ env: context.env, location: "home" });
+  const checkoutRoot = join(context.repo, ".myflow", "workstreams");
+  await context.writeWorkstreamFile("alpha", "scope/scope.md", "scope\n", checkoutRoot);
+  await context.writeWorkstreamFile("beta", "plan/plan.md", "plan\n", checkoutRoot);
+  const readOnly = join(checkoutRoot, "alpha", "scope");
+  await chmod(readOnly, 0o555);
+  try {
+    const imported = await importWorkstreams({ cwd: context.repo, env: context.env });
+    assert.deepEqual(imported.results.map(({ workstream, status: result }) => [workstream, result]), [
+      ["alpha", "imported"],
+      ["beta", "imported"],
+    ]);
+    assert.match(imported.results[0].warning, /could not remove the checkout copy/);
+    assert.equal(imported.results[1].warning, undefined);
+    assert.equal(await readFile(join(context.workstreams, "alpha", "scope", "scope.md"), "utf8"), "scope\n");
+    assert.equal(await readFile(join(context.workstreams, "beta", "plan", "plan.md"), "utf8"), "plan\n");
+    await assert.rejects(stat(join(checkoutRoot, "beta")), { code: "ENOENT" });
+  } finally {
+    await chmod(readOnly, 0o755);
+  }
 });
 
 test("import needs the home store", async () => {

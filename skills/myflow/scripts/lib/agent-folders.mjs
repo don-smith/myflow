@@ -209,14 +209,13 @@ function tomlStrings(text) {
 }
 
 /**
- * Whether Codex's sandbox lets MyFlow write `target` (the MyFlow home) and
- * reach the network, by a line scan of `config.toml` in the Codex home:
- * `sandbox_mode = "danger-full-access"`, or `writable_roots` and
- * `network_access` under `[sandbox_workspace_write]`.
+ * Whether Codex's sandbox lets MyFlow write `target` (the MyFlow home), by a
+ * line scan of `config.toml` in the Codex home: `sandbox_mode =
+ * "danger-full-access"`, or `writable_roots` under `[sandbox_workspace_write]`.
  *
- * Returns `{ inUse, path, state, writable, network }`, where `state` is
- * `full-access`, `granted`, `partial`, `missing` or `unknown`. `unknown`
- * means a setting is present but the scan cannot read its value.
+ * Returns `{ inUse, path, state, writable }`, where `state` is `full-access`,
+ * `granted`, `partial`, `missing` or `unknown`. `unknown` means
+ * `writable_roots` is present but the scan cannot read its value.
  */
 export function codexAccess(target, env = process.env) {
   const paths = agentPaths(env);
@@ -225,12 +224,11 @@ export function codexAccess(target, env = process.env) {
   try {
     text = readFileSync(paths.codex.config, "utf8");
   } catch {
-    return { ...base, state: "missing", writable: undefined, network: undefined };
+    return { ...base, state: "missing", writable: undefined };
   }
 
   let table = "";
   let writable;
-  let network;
   let unreadable = false;
   const lines = text.split("\n");
   for (let index = 0; index < lines.length; index += 1) {
@@ -244,7 +242,7 @@ export function codexAccess(target, env = process.env) {
     if (!setting) continue;
     const [, key, raw] = setting;
     if (key === "sandbox_mode" && table === "" && tomlStrings(raw)[0] === "danger-full-access") {
-      return { ...base, state: "full-access", writable: true, network: true };
+      return { ...base, state: "full-access", writable: true };
     }
     if (table !== "sandbox_workspace_write") continue;
     if (key === "writable_roots") {
@@ -258,15 +256,11 @@ export function codexAccess(target, env = process.env) {
         continue;
       }
       writable = tomlStrings(value).some((root) => covers(expandHome(root, paths.home), target));
-    } else if (key === "network_access") {
-      if (raw === "true") network = true;
-      else if (raw === "false") network = false;
-      else unreadable = true;
     }
   }
 
-  if (writable === true && network === true) return { ...base, state: "granted", writable, network };
-  if (unreadable) return { ...base, state: "unknown", writable, network };
-  if (writable === undefined && network === undefined) return { ...base, state: "missing", writable, network };
-  return { ...base, state: "partial", writable, network };
+  if (writable === true) return { ...base, state: "granted", writable };
+  if (unreadable) return { ...base, state: "unknown", writable };
+  if (writable === undefined) return { ...base, state: "missing", writable };
+  return { ...base, state: "partial", writable };
 }

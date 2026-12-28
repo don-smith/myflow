@@ -82,14 +82,13 @@ MyFlow keeps workstream artifacts outside the repository by default, under `~/.m
   { "permissions": { "additionalDirectories": ["~/.myflow"] } }
   ```
 
-- **Codex** (`access.codex`): its `workspace-write` sandbox blocks writes outside the workspace and blocks the network. MyFlow notices, stores artifacts in the checkout and says so. To let it use the store, allow your MyFlow home and the network in `~/.codex/config.toml`:
+- **Codex** (`access.codex`): its `workspace-write` sandbox blocks writes outside the workspace. MyFlow notices, stores artifacts in the checkout and says so. To let it use the store, make your MyFlow home writable in `~/.codex/config.toml`:
 
   ```toml
   sandbox_mode = "workspace-write"
 
   [sandbox_workspace_write]
   writable_roots = ["/absolute/path/to/your/home/.myflow"]
-  network_access = true
   ```
 
 - **Pi and other agents** (`access.other`) keep no setting that `doctor` can read, so the check is always `unknown`. If an agent asks before it writes outside the repository, allow `~/.myflow` in that agent's own settings.
@@ -111,6 +110,8 @@ MyFlow keeps workstream artifacts outside the repository by default, under `~/.m
 | Implement | `implement` | Green phase commits and an implementation checkpoint |
 | Verify | `verify` | Validation report, review evidence, a manual-verification brief and the follow-up tickets you keep |
 | Close | `close` | Documentation, delivery, learning and closeout |
+
+When a workstream changes UI, Plan won't mark the plan ready and Implement won't start until a UI mock-up is linked. When the workstream implements a ticket, Close offers to set it to done, and acts only on your yes.
 
 Skills a stage selects only when the work needs them:
 

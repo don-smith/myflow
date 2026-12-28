@@ -30,7 +30,7 @@ async function fixture({ config } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "myflow-stage-boundary-")));
   const home = join(root, "myflow-home");
   const globalConfig = join(root, "gitconfig");
-  await writeFile(globalConfig, "[gc]\n\tauto = 0\n\tautoDetach = false\n");
+  await writeFile(globalConfig, "");
   const env = { ...process.env };
   for (const name of HOST_VARIABLES) delete env[name];
   Object.assign(env, {

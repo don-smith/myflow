@@ -176,7 +176,9 @@ export async function init({ env = process.env, location } = {}) {
 /**
  * Move checkout workstreams into the home store: copy each one, then remove
  * the checkout copy. A workstream already in the store is refused and left
- * where it is; refusals are reported per workstream, not thrown.
+ * where it is. A failed copy removes its partial store copy and reports
+ * `failed`; a checkout copy that cannot be removed is reported `imported` with
+ * a `warning`. Results are reported per workstream, not thrown.
  */
 export async function importWorkstreams({ cwd = process.cwd(), env = process.env, invokedPath, workstream } = {}) {
   const resolved = resolveWorkstreamRoot(cwd, { env, invokedPath });
@@ -203,13 +205,24 @@ export async function importWorkstreams({ cwd = process.cwd(), env = process.env
       continue;
     }
     try {
-      await cp(source, destination, { recursive: true, force: false, errorOnExist: true, preserveTimestamps: true });
+      await cp(source, destination, { recursive: true, force: false, errorOnExist: true, preserveTimestamps: true, verbatimSymlinks: true });
     } catch (error) {
+      // The destination was absent before the copy, so anything there now is this copy's partial output.
+      await rm(destination, { recursive: true, force: true }).catch(() => {});
       results.push({ workstream: id, status: "failed", error: error.message });
       continue;
     }
-    await rm(source, { recursive: true, force: true });
-    results.push({ workstream: id, status: "imported", path: destination });
+    try {
+      await rm(source, { recursive: true, force: true });
+      results.push({ workstream: id, status: "imported", path: destination });
+    } catch (error) {
+      results.push({
+        workstream: id,
+        status: "imported",
+        path: destination,
+        warning: `could not remove the checkout copy ${source}: ${error.message}; remove it by hand`,
+      });
+    }
   }
   return { ok: results.every(({ status: result }) => result === "imported"), storeMode: "home", results };
 }

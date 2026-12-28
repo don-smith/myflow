@@ -179,8 +179,6 @@ async function boundaryContext(options) {
   return {
     workstreamId,
     repositoryRoot,
-    environment,
-    invokedPath,
     resolved,
     workstreamDirectory,
     journalPath: join(workstreamDirectory, "lifecycle", "events.jsonl"),
