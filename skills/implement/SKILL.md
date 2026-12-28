@@ -14,6 +14,7 @@ Execute only an accepted plan. The orchestrator works autonomously through every
 1. Run the repository-map resolver through the `myflow` command: `myflow map discover --cwd <git-root>`. Read the selected map when found.
 2. Read the accepted plan, `workstream.md`, linked design/specialist evidence, and `git status --short`. If `workstream.md` is blocked on a decision request, follow the resume section of `../verify/SKILL.md` first.
 3. Confirm the plan is `ready`, identify the first incomplete phase or an authorized corrective phase, and record the resolver-selected map path in the implementation checkpoint.
+4. Before the first phase, read `ui_changes` and `ui_mockup` by the alignment document reference rule in `../myflow/references/artifact-and-stage-boundary-contract.md`. When `ui_changes: yes` and `ui_mockup` is empty, stop and return to Scope or Plan for the mock-up.
 
 When failed Verify returns an implementation defect after all original phases are complete, create one bounded corrective phase from the linked findings. A fresh-context implementation subagent owns the corrective phase. The parent delegates it fresh; after the corrective phase is green, commit it, update the plan and workstream checkpoints, and immediately rerun complete Verify.
 
@@ -32,7 +33,7 @@ Take that fresh context the way `../myflow/references/capabilities.md` describes
 
 ## Stage boundary
 
-Record this stage with `myflow stage`. Pass `--repository-root <git-root>` on every subcommand — the same `<git-root>` resolved in step 1 — because the command otherwise records against its working directory, which may not be the target repository. It derives every idempotency key and syncs the workstream; never write lifecycle JSONL directly.
+Record this stage with `myflow stage`. Pass `--repository-root <git-root>` on every subcommand — the same `<git-root>` resolved in step 1 — because the command otherwise records against its working directory, which may not be the target repository. It derives every idempotency key; never write lifecycle JSONL directly.
 
 - On entry and at the start of every phase: `enter --stage Implement --activity phase --workstream <workstream-id> --repository-root <git-root> --label <phase>`. The first call opens the attempt; each later call completes the previous phase's activity and opens the next.
 - For an accepted checkpoint artifact: `accept --artifact <path>`.

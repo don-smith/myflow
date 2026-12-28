@@ -19,7 +19,7 @@ Close consumes Verify evidence; it does not repeat validation or force ceremonia
 
 ## Stage boundary
 
-Record this stage with `myflow stage`. Pass `--repository-root <git-root>` on every subcommand — the same `<git-root>` resolved in step 1 — because the command otherwise records against its working directory, which may not be the target repository. It derives every idempotency key and syncs the workstream; never write lifecycle JSONL directly.
+Record this stage with `myflow stage`. Pass `--repository-root <git-root>` on every subcommand — the same `<git-root>` resolved in step 1 — because the command otherwise records against its working directory, which may not be the target repository. It derives every idempotency key; never write lifecycle JSONL directly.
 
 - After the passing Verify handoff: `enter --stage Close --activity closeout --workstream <workstream-id> --repository-root <git-root>`.
 - When the closeout summary is accepted: `accept --artifact <path>`. Report unresolved audit entries in the summary without treating them as permission checks.
@@ -33,17 +33,19 @@ Record a real wait with `stage-blocked` and `stage-unblocked` through `myflow jo
 With the developer, select only actions supported by Verify evidence or mapped repository policy:
 
 - documentation/status update when product behavior or mapped policy requires it. Write or revise that documentation with `technical-writing`, including the closeout summary and the final commit message;
-- learning capture, retrospective, or tabled follow-up only when an observation warrants it;
+- learning capture, retrospective, or tabled note only when an observation warrants it;
 - changelog/release preparation only when delivery policy requires it;
 - a closeout summary whenever close decisions, manual evidence, or follow-ups need to remain resumable.
 
-Do not force a retro, memory edit, status rewrite, AGENTS edit, empty tabled file, branch operation, or integration action. Preserve unresolved follow-ups with a destination (new Scope, mapped backlog, learning artifact, or conscious drop).
+Do not force a retro, memory edit, status rewrite, AGENTS edit, empty tabled file, branch operation, or integration action. Preserve unresolved follow-ups with a destination. Every tracked follow-up has a ticket destination in the tracker the repository map names. A learning artifact or a tabled note holds learnings only, never tracked work.
 
 ## Closeout and delivery
 
 Write/update the closeout summary with Verify verdict, per-slice and applicable cumulative checks, what shipped, applicable documentation/learning actions, outstanding manual evidence, final commit state, integration decision, and every follow-up destination. Report unresolved observations and journal failures honestly; do not claim a complete audit trail while one remains. Update `workstream.md` with the summary and next action.
 
-If closeout changes exist, use `commit` for one distinct final closeout commit after developer approval. Phase commits are never folded into it. Ask the developer whether to push, merge, create a PR, keep the branch, or defer delivery; follow mapped policy when it exists. Do not infer an integration policy.
+When `workstream.md` names a `ticket`, offer to set it to `done` and add the closeout reference through the `cloudless` skill. Act only on the person's yes.
+
+If closeout changes exist, use `commit` for one distinct final closeout commit after developer approval. Phase commits are never folded into it. Before release, remind the person that MyFlow no longer syncs artifacts off the machine; their own tool syncs the store. Ask the developer whether to push, merge, create a PR, keep the branch, or defer delivery; follow mapped policy when it exists. Do not infer an integration policy.
 
 ## Completion and correction
 

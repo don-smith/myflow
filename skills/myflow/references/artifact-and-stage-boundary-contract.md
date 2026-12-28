@@ -121,22 +121,21 @@ on top of those four.
 
 | Subcommand | Also required | Records |
 |---|---|---|
-| `enter` | `--new-attempt` for a consecutive same-stage revisit | `stage-entered` and `activity-entered`. The first entry creates the workstream at Scope. A change of stage supersedes the open attempt; a same-stage activity switch reuses it. Syncs. |
+| `enter` | `--new-attempt` for a consecutive same-stage revisit | `stage-entered` and `activity-entered`. The first entry creates the workstream at Scope. A change of stage supersedes the open attempt; a same-stage activity switch reuses it. |
 | `accept` | `--artifact <workstream-relative path>` | `artifact-accepted`, with the artifact's digest. |
-| `exit` | none | `activity-completed` and `stage-completed`. `--terminal-reason` selects `advanced` (the default), `superseded`, `abandoned`, or `workstream-closed`. Syncs. |
+| `exit` | none | `activity-completed` and `stage-completed`. `--terminal-reason` selects `advanced` (the default), `superseded`, `abandoned`, or `workstream-closed`. |
 | `correct --action note` | `--finding`, `--owner`, `--owning-stage`, `--owning-activity`, `--artifact` | Digested finding without a stage move or unresolved obligation. Follow with `enter` at the owner stage. |
 | Legacy `return`, other `correct` actions, `slice`, and `approve-audit-gap` | historical action-specific fields | Remain available for old workstreams; new work does not need their state machines. |
 
 The command derives every idempotency key from the workstream, the canonical stage, the stage
 attempt, the owning activity, and the action. A skill never invents a key and never appends to
 `lifecycle/events.jsonl` by hand. Rerunning a subcommand is a duplicate, not a second record.
-Each run prints one JSON receipt naming every event, whether it was new, and the sync result.
+Each run prints one JSON receipt naming every event and whether it was new.
 
 `myflow journal` remains the low-level interface for the events the boundary command does
 not own: `stage-blocked`, `stage-unblocked`, and `verification-completed`.
 
-The boundary command asks no question. The rule that the sync is non-blocking is stated once in
-`skills/myflow/references/stage-boundary.md`. Journals that already hold `feedback.requested` and
+The boundary command asks no question. Journals that already hold `feedback.requested` and
 `feedback.recorded` events still validate and replay; no command writes them any more. The command
 records the host and the session identifier when the environment names them, and nothing at all
 when it does not.

@@ -232,28 +232,65 @@ test("Verify maps review verdicts and frontmatter status deterministically", asy
   }
 });
 
-test("Verify files follow-ups in the mapped tracker and carries on without one", async () => {
+test("Verify proposes a disposition per follow-up and files only what the decision owner keeps", async () => {
   const [verify, template] = await Promise.all([
     read("skills/verify/SKILL.md"),
     read("skills/verify/templates/validation.md"),
   ]);
 
-  assert.match(verify, /File follow-ups in the tracker the repository map names, and link each ticket back to the workstream/i);
-  assert.match(verify, /one ticket for each follow-up P0\/P1/i);
+  // The default proposal is the earlier automatic rule.
+  assert.match(verify, /Propose a disposition for each follow-up, and the decision owner confirms or changes it/);
+  for (const disposition of ["dismiss", "group", "individual"]) assert.match(verify, new RegExp(`\\*\\*${disposition}\\*\\*`));
+  assert.match(verify, /\*\*dismiss\*\* \(untracked\)/);
+  assert.match(verify, /\*\*group\*\* \(named findings in one ticket\)/);
+  assert.match(verify, /The default proposal: one ticket for each follow-up P0\/P1/i);
   assert.match(verify, /retained P2 findings that are not fixed into one cumulative ticket per workstream, at low priority and unassigned/i);
+  assert.match(verify, /File only what the decision owner keeps, in the tracker the repository map names, and link each ticket back to the workstream/i);
   assert.match(verify, /reference in `workstream\.md`; when a reference is already there, update that ticket instead of creating another/i);
-  assert.match(verify, /List every ticket reference in the report's Follow-ups section/i);
-  assert.match(verify, /When the map names no tracker, list the follow-ups in the report, say that no tracker is mapped, and carry on/i);
+  assert.match(verify, /The report's Follow-ups section lists each finding with its disposition and ticket reference, or `dismissed by <decision owner>`/);
+  assert.match(verify, /Work Verify discovers that the accepted plan does not cover is a follow-up the same way, with its own ticket as the default proposal/);
   assert.doesNotMatch(verify, /an issue tracker/i);
-  assert.doesNotMatch(verify, /no tracker[^.\n]*(?:block|stop|refuse|fail)s? Verify/i);
-  assert.match(verify, /A missing tracker does not stop Verify/i);
-  assert.match(verify, /Work Verify discovers that the accepted plan does not cover becomes a ticket the same way/);
+  assert.doesNotMatch(verify, /^- File follow-ups in the tracker/m);
 
   assert.match(template, /^## Follow-ups$/m);
-  assert.match(template, /tracker the repository map names[^\n]*\n*[^\n]*links back to the workstream/i);
-  assert.match(template, /Follow-up P0\/P1 tickets, one per finding/i);
+  assert.match(template, /^\| Finding \| Kind \| Proposed \| Disposition \| Ticket reference \|$/m);
+  assert.match(template, /\{dismiss \| group \| individual\}/);
+  assert.match(template, /dismissed by \{decision owner\}/);
+  assert.match(template, /each ticket links back to the workstream/i);
+  assert.match(template, /Follow-up P0\/P1/i);
   assert.match(template, /Cumulative P2 ticket:[^\n]*workstream\.md/i);
-  assert.match(template, /no tracker is mapped/i);
+});
+
+test("Verify keeps report-only follow-ups only with the decision owner's approval", async () => {
+  const [verify, template] = await Promise.all([
+    read("skills/verify/SKILL.md"),
+    read("skills/verify/templates/validation.md"),
+  ]);
+
+  assert.match(
+    verify,
+    /When the map names no tracker, ask the decision owner's explicit approval before writing the follow-ups only into the report\. Without approval, Verify is `blocked` on that decision/,
+  );
+  assert.doesNotMatch(verify, /carry on/i);
+  assert.doesNotMatch(verify, /A missing tracker does not stop Verify/i);
+  assert.match(template, /^- No tracker: `\{n\/a \| report-only approved by <decision owner> at <ISO timestamp> \| blocked on that decision\}`$/m);
+  assert.doesNotMatch(template, /^- Without a tracker:/m);
+});
+
+test("Verify reads the criteria by the reference rule and routes a changed Must to Scope", async () => {
+  const [verify, template] = await Promise.all([
+    read("skills/verify/SKILL.md"),
+    read("skills/verify/templates/validation.md"),
+  ]);
+
+  assert.match(verify, /alignment document reference rule in `\.\.\/myflow\/references\/artifact-and-stage-boundary-contract\.md`/);
+  assert.doesNotMatch(verify, /whose frontmatter has `workstream: <id>`/);
+  assert.match(verify, /Record in the report which shared-document version you read: the Cloudless document version or the file's SHA-256/);
+  assert.match(
+    verify,
+    /If the Must criteria changed since the version the Scope record says was accepted, report it and route to Scope; do not verify against an unaccepted target/,
+  );
+  assert.match(template, /^- Shared document read: `\{Cloudless document version \| file SHA-256 \| n\/a: Scope record\}`; accepted: `\{version from the Scope record\}`$/m);
 });
 
 test("Verify-to-code-review contract rejects negated and advisory-only execution clauses", async () => {
@@ -728,4 +765,21 @@ test("Verify treats a failing Should criterion as a follow-up and lets a cut mov
   assert.match(template, /^\| Tier \| Acceptance criterion \| Evidence \/ seam \| Result \|$/m);
   assert.match(template, /^\| \{Must \| Should\} \| \{criterion ID\} \|/m);
   assert.doesNotMatch(template, /Should criterion is a follow-up/);
+});
+
+test("Implement checks the UI mock-up gate before the first phase", async () => {
+  const implement = await read("skills/implement/SKILL.md");
+  assert.match(
+    implement,
+    /Before the first phase, read `ui_changes` and `ui_mockup` by the alignment document reference rule in `\.\.\/myflow\/references\/artifact-and-stage-boundary-contract\.md`/,
+  );
+  assert.match(implement, /When `ui_changes: yes` and `ui_mockup` is empty, stop and return to Scope or Plan for the mock-up/);
+  assert.doesNotMatch(implement, /whose frontmatter has `workstream: <id>`/);
+});
+
+test("loop-back follow-ups and deferred findings go through the disposition step", async () => {
+  const verify = await read("skills/verify/SKILL.md");
+  assert.match(verify, /A finding without both is a follow-up, proposed for its own ticket/);
+  assert.match(verify, /Defer: each open finding is a follow-up with a proposed disposition, or keeps the ticket it has/);
+  assert.doesNotMatch(verify, /gets its own ticket|each open finding becomes a ticket/);
 });

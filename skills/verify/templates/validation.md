@@ -21,6 +21,7 @@ Apply this mapping exactly: confirmed P0/P1 with a trace produces validation ver
 
 - Loop-back: `{n}` — {1: normal fail | 2: findings block only with executed evidence and a root-cause tag | 3 or later: decision request}
 - Decision basis: `{n/a | recorded decision in workstream.md that this report cites, naming the decision request it answers; a decision recorded before that request does not count}`
+- Shared document read: `{Cloudless document version | file SHA-256 | n/a: Scope record}`; accepted: `{version from the Scope record}`
 
 ## Criterion Coverage
 
@@ -57,13 +58,16 @@ Apply this mapping exactly: confirmed P0/P1 with a trace produces validation ver
 
 ## Follow-ups
 
-Verify files these in the tracker the repository map names. Each ticket links back to the workstream.
+Verify proposes a disposition for each follow-up; the decision owner confirms or changes it. Verify files only what is kept, in the tracker the repository map names, and each ticket links back to the workstream.
 
 - Tracker: `{tracker from the repository map}` or `no tracker is mapped`
-- Follow-up P0/P1 tickets, one per finding: {finding ID → ticket reference, or none}
+- No tracker: `{n/a | report-only approved by <decision owner> at <ISO timestamp> | blocked on that decision}`
+
+| Finding | Kind | Proposed | Disposition | Ticket reference |
+|---|---|---|---|---|
+| {finding ID and headline} | {Follow-up P0/P1 | retained P2 | discovered work | deferred} | {individual | group} | {dismiss | group | individual} | {ticket reference | dismissed by {decision owner} | report only} |
+
 - Cumulative P2 ticket: `{ticket reference recorded in workstream.md, or none}` — {created or updated; P2 finding IDs added}
-- Without a tracker: {each follow-up listed here with its finding ID and headline}
-- Discovered work: {ticket reference for work the accepted plan does not cover, or none}
 - Decision request: `{n/a | ticket reference}`, requested at `{ISO timestamp, also recorded in workstream.md and on the ticket}`, assigned to `{decision owner from the repository map}` — {open blocking findings and their tags; offers fix, defer, or cut; or why assignment was not possible}
 
 ## Deviations and Defects

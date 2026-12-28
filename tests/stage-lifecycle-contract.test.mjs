@@ -76,7 +76,15 @@ test("stage boundaries ask no feedback question", async () => {
   const pulseWording =
     /stage question|stage pulse|--feedback|how did this stage go|pending Implement feedback|deferred question|Feedback coverage|question wording/i;
   paths.forEach((path, index) => assert.doesNotMatch(documents[index], pulseWording, path));
-  assert.match(documents[1], /Sync failure never blocks stage work/i);
+  assert.doesNotMatch(documents[1], /Sync failure/i);
+  assert.doesNotMatch(documents[2], /Syncs\.|the sync result|sync is non-blocking/);
+});
+
+// MyFlow no longer syncs artifacts; no stage document may claim the stage command does.
+test("no skill claims the stage command syncs the workstream", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const grep = spawnSync("git", ["grep", "-n", "-e", "syncs the workstream", "--", "skills"], { encoding: "utf8" });
+  assert.equal(grep.status, 1, grep.stdout || grep.stderr);
 });
 
 test("lifecycle core remains host-neutral and host detection stays isolated", async () => {

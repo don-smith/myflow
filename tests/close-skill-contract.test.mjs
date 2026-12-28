@@ -67,3 +67,26 @@ test("Close accepts a covering chain with failed earlier links and rejects one t
     assert.throws(() => assertReviewChainContract(mutant));
   }
 });
+
+test("Close offers to close the workstream ticket and acts only on a yes", async () => {
+  const close = await readFile("skills/close/SKILL.md", "utf8");
+  assert.match(
+    close,
+    /When `workstream\.md` names a `ticket`, offer to set it to `done` and add the closeout reference through the `cloudless` skill\. Act only on the person's yes/,
+  );
+});
+
+test("tracked follow-ups go to tickets; learning artifacts and tabled notes hold learnings only", async () => {
+  const close = await readFile("skills/close/SKILL.md", "utf8");
+  assert.match(close, /Every tracked follow-up has a ticket destination in the tracker the repository map names/);
+  assert.match(close, /A learning artifact or a tabled note holds learnings only, never tracked work/);
+  assert.doesNotMatch(close, /destination \(new Scope, mapped backlog, learning artifact, or conscious drop\)/);
+});
+
+test("Close reminds the person before release that MyFlow does not sync artifacts", async () => {
+  const close = await readFile("skills/close/SKILL.md", "utf8");
+  assert.match(
+    close,
+    /Before release, remind the person that MyFlow no longer syncs artifacts off the machine; their own tool syncs the store/,
+  );
+});

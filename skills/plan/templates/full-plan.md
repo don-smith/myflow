@@ -66,6 +66,7 @@ Each completed phase is committed after its automated criteria and required repo
 - Status: `ready`
 - Stage: `Plan`
 - Updated: `{iso_timestamp}`
+- [ ] UI mock-up: `ui_changes: no`, or `ui_mockup` links the mock-up — a plan with `ui_changes: yes` and no mock-up is not `ready`
 
 ### Completed
 

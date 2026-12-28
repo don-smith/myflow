@@ -40,4 +40,4 @@ myflow journal validate --workstream-id traceable-corrections --repository-root 
 
 ## Receipts and history
 
-Sync failure never blocks stage work. The command records host and session when available. It derives idempotency keys, links events, and returns receipts; never invent keys or write JSONL by hand. The Verify report is authoritative even if the `verification-completed` write fails. Older workstreams keep their `feedback/` folder and `feedback.*` journal events as history; nothing asks for or adds to them.
+The command records host and session when available. It derives idempotency keys, links events, and returns receipts; never invent keys or write JSONL by hand. The Verify report is authoritative even if the `verification-completed` write fails. Older workstreams keep their `feedback/` folder and `feedback.*` journal events as history; nothing asks for or adds to them.

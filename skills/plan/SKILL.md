@@ -13,6 +13,7 @@ Plan is collaborative. Do not edit product source code.
 ## Input and preconditions
 
 1. Run `myflow map discover --cwd <git-root>`, read its selected map when `found`, and record the resolved path. Then read `workstream.md` and the supplied alignment or design artifact fully.
+   Read the acceptance criteria, `ui_changes` and `ui_mockup` by the alignment document reference rule in `../myflow/references/artifact-and-stage-boundary-contract.md`.
 2. Follow the artifact's workstream ID and resolve the workstream root: the map when it names one, otherwise the `workstreams` directory the artifact-store resolver reports as `workstreamRoot`.
 3. Read all linked specialist artifacts whose findings affect decisions, phase boundaries, or verification.
 4. Stop and return to Scope when intent, acceptance criteria, non-goals, or risk classification changed. Stop and return to Design when a material architectural choice remains unresolved.
@@ -50,7 +51,7 @@ If Plan discovers that a supposedly lightweight change needs a new seam, public 
 
    When the alignment does not tier its criteria, every criterion counts as Must. Plan does not change a tier. A tier change is a changed acceptance criterion and returns to Scope.
 5. Include repository-map delivery constraints: branch/integration policy, required checks, documentation, migration, and manual-verification policy where applicable.
-6. Resolve all material questions before marking the plan `ready`.
+6. Resolve all material questions before marking the plan `ready`. Do not mark the plan `ready` while `ui_changes: yes` and `ui_mockup` is empty, in the shared document or, when there is none, the Scope record; return to Scope for the mock-up.
 7. Write the plan under:
 
    ```text
@@ -67,7 +68,7 @@ If Plan discovers that a supposedly lightweight change needs a new seam, public 
 
 ## Stage boundary
 
-Record this stage with `myflow stage`. Pass `--repository-root <git-root>` on every subcommand — the same `<git-root>` resolved in step 1 — because the command otherwise records against its working directory, which may not be the target repository. It derives every idempotency key and syncs the workstream; never write lifecycle JSONL directly.
+Record this stage with `myflow stage`. Pass `--repository-root <git-root>` on every subcommand — the same `<git-root>` resolved in step 1 — because the command otherwise records against its working directory, which may not be the target repository. It derives every idempotency key; never write lifecycle JSONL directly.
 
 - Before planning work: `enter --stage Plan --activity planning --workstream <workstream-id> --repository-root <git-root>`. This opens the Plan attempt when design did not, and completes an open design activity.
 - When the developer accepts the ready plan: `accept --artifact <path>`.
