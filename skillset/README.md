@@ -97,7 +97,7 @@ MyFlow keeps workstream artifacts outside the repository by default, under `~/.m
 ## First use in a repository
 
 1. Start your agent in the repository.
-2. Run the `onboard` skill. It runs `myflow doctor`, finds or creates the repository map, then asks where your workstream artifacts go. It can also add a short MyFlow section to the repository's `AGENTS.md`, so the next person knows to join this skill set.
+2. Run the `onboard` skill. It runs `myflow doctor` and finds or creates the repository map. It asks for the project's Cloudless Workspace, its tracker, and where alignment documents and UI mock-ups go, then asks where your workstream artifacts go. It can also add a short MyFlow section to the repository's `AGENTS.md`, so the next person knows to join this skill set.
 3. Start work with the `scope` skill and a rough idea.
 4. Follow each artifact's next action.
 
@@ -106,10 +106,10 @@ MyFlow keeps workstream artifacts outside the repository by default, under `~/.m
 | Stage | Skill | Output |
 |---|---|---|
 | Onboarding | `onboard` | Repository map, discovery report and evaluation record |
-| Scope | `scope` | Alignment artifact, risk and depth decision, selected specialists |
+| Scope | `scope` | Shared alignment document, and a Scope record with the risk and depth decision and selected specialists |
 | Plan | `plan` | Lightweight or full executable plan with a verification map |
 | Implement | `implement` | Green phase commits and an implementation checkpoint |
-| Verify | `verify` | Validation report, review evidence and a manual-verification brief |
+| Verify | `verify` | Validation report, review evidence, a manual-verification brief and the follow-up tickets you keep |
 | Close | `close` | Documentation, delivery, learning and closeout |
 
 Skills a stage selects only when the work needs them:
@@ -126,17 +126,16 @@ Skills a stage selects only when the work needs them:
 
 ## Where artifacts live
 
-Where artifacts go is your own configuration, in `~/.myflow/config/myflow.json`. `onboard` sets it up. There are three choices:
+Where artifacts go is your own configuration, in `~/.myflow/config/myflow.json`. `onboard` sets it up. There are two choices:
 
 | Configuration | Artifacts live in | Use it when |
 |---|---|---|
-| Home, no remote | `~/.myflow/repositories/<host>/<owner>/<repo>/workstreams/` | You work on one machine. |
-| Home, with a private remote | The same folder, pushed to a Git repository you own | You work on more than one machine, or want a backup. |
+| Home | `~/.myflow/repositories/<host>/<owner>/<repo>/workstreams/` | You want artifacts outside the code. This is the default. |
 | Checkout | `<repo>/.myflow/workstreams/`, ignored by Git | Your agent can't reach your home folder, or you want artifacts beside the code. |
 
-**Keep the remote private.** Artifacts quote code and record decisions.
+MyFlow only writes files. It does not push, pull or back up artifacts. To use them on another machine, sync `~/.myflow` with your own tool, for example a folder-sync tool such as Cloudless Markdown Artifacts. The store's `.gitignore` keeps `config/` and `observations/` on the machine for a tool that honours it. **Keep wherever you sync the store private.** Artifacts quote code and record decisions.
 
-To manage the store by hand, run `myflow artifacts <status|sync|import|pull>` from inside the code repository. Each command prints one JSON object.
+To manage the store by hand, run `myflow artifacts <init|import|status>` from inside the code repository. Each command prints one JSON object. `artifacts sync`, `artifacts pull` and `--remote` were removed.
 
 The rules for paths, the artifact format and stage boundaries are in [the artifact and stage-boundary contract](skills/myflow/references/artifact-and-stage-boundary-contract.md).
 

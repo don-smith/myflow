@@ -56,7 +56,7 @@ codex plugin marketplace add don-smith/myflow
 
 Then install MyFlow from `/plugins` in the Codex CLI, or from the Plugins tab in the ChatGPT desktop app. The repository ships both the portable Agent Plugins manifest (`plugin.json`) and the marketplace catalog Codex reads (`.agents/plugins/marketplace.json`). Skills are invoked as `$scope`, `$plan`, and so on.
 
-Codex's `workspace-write` sandbox blocks writes outside the workspace and blocks the network. MyFlow notices, falls back to storing artifacts in the checkout, and says so. That still works, but nothing reaches your artifact remote. To let it use the store directly, allow your MyFlow home and the network in `~/.codex/config.toml`:
+Codex's `workspace-write` sandbox blocks writes outside the workspace and blocks the network. MyFlow notices, falls back to storing artifacts in the checkout, and says so. That still works, but the artifacts stay in the checkout until you import them. To let MyFlow use the store directly, allow your MyFlow home and the network in `~/.codex/config.toml`. `myflow doctor` checks both settings under `access.codex`:
 
 ```toml
 sandbox_mode = "workspace-write"
@@ -120,7 +120,7 @@ Add `--dry-run` to see what setup would write before it writes anything.
 ## First use in a repository
 
 1. Start your agent in the target repository.
-2. Run the `onboard` skill. It runs `myflow doctor` first, resolves or creates the repository map, then asks where your workstream artifacts should live. It can also add a short MyFlow section to the repository's `AGENTS.md`, or to `CLAUDE.md` when the repository uses that file instead. The section names the Cloudless Workspace that provides MyFlow and tells the next person to run `myflow doctor`. It names no agent and no artifact repository.
+2. Run the `onboard` skill. It runs `myflow doctor` first and resolves or creates the repository map. It asks for the project's Cloudless Workspace, its tracker, and where alignment documents and UI mock-ups go, then asks where your workstream artifacts should live. It can also add a short MyFlow section to the repository's `AGENTS.md`, or to `CLAUDE.md` when the repository uses that file instead. The section names the Cloudless Workspace that provides MyFlow and tells the next person to run `myflow doctor`. It names no agent and no artifact repository.
 3. Start work with the `scope` skill and a rough idea.
 4. Follow each artifact's recommended next action.
 
@@ -128,34 +128,41 @@ Scope can offer an isolated branch or worktree where repository policy permits, 
 
 ## Where artifacts live
 
-Workstream artifacts are evidence about your work, not product source, so MyFlow keeps them out of the product repository by default. Where they go is your configuration, held in `~/.myflow/config/myflow.json`. There are three shapes:
+Workstream artifacts are evidence about your work, not product source, so MyFlow keeps them out of the product repository by default. Where they go is your configuration, held in `~/.myflow/config/myflow.json`. There are two shapes:
 
 | Configuration | Artifacts live in | Use it when |
 |---|---|---|
-| Home, no remote | `~/.myflow/repositories/<host>/<owner>/<repo>/workstreams/` | You work on one machine and want artifacts to survive worktree removal. |
-| Home, with a private remote | the same directory, pushed to a Git repository you own | You work on more than one machine, or you want a backup. |
+| Home | `~/.myflow/repositories/<host>/<owner>/<repo>/workstreams/` | You want artifacts to survive worktree removal. An installed MyFlow uses it by default. |
 | Checkout | `<repo>/.myflow/workstreams/`, ignored by Git | Your agent is sandboxed away from your home directory, or you want artifacts beside the code. |
 
-`onboard` asks two questions and then runs the right command for you. To set it up by hand:
+`onboard` asks which one you want and runs the command for you. To set it up by hand:
 
 ```bash
-myflow artifacts init --location home --remote git@github.com:<you>/myflow-artifacts.git
-myflow artifacts init --location home --no-remote
+myflow artifacts init --location home
 myflow artifacts init --location checkout
 ```
 
-The remote is a Git repository you create and own. **Keep it private.** Artifacts quote code and record decisions. MyFlow warns when it can tell a remote is public, and it names no particular repository anywhere.
+MyFlow only writes files. It runs no Git command in the store, and it does not push, pull or back up anything. To use your artifacts on another machine, or to keep a backup, sync the MyFlow home (`~/.myflow`) with your own tool, for example a folder-sync tool such as Cloudless Markdown Artifacts.
 
-Only allowlisted paths are pushed: per-repository workstreams, repository maps, onboarding records, legacy artifacts, and `story/**` pages, plus the corpus entry page at `repositories/index.html`. Story pages quote artifacts into the same private remote. Your configuration, credentials, and raw observations stay on the machine, enforced by both the store's `.gitignore` and the sync command.
+For `home`, `init` writes a `.gitignore` allowlist to the MyFlow home when there is none. It allows per-repository workstreams, repository maps, onboarding records, legacy artifacts, and `story/**` pages, plus the corpus entry page at `repositories/index.html`. It keeps `config/` and raw `observations/` on the machine for a sync tool that honours `.gitignore`. Artifacts and story pages quote code and record decisions, so **keep wherever you sync the store private.**
 
 | Command | What it does |
 |---|---|
-| `myflow artifacts status` | Reports the store mode, what has not synced, and what still needs importing. |
-| `myflow artifacts sync --workstream <id>` | Pushes one workstream. Stages do this for you at every boundary. |
-| `myflow artifacts import` | Moves checkout artifacts into the home store, deleting the local copy only after a verified push. |
-| `myflow artifacts pull` | Restores remote files missing locally. Never overwrites a local file. |
+| `myflow artifacts init [--location home\|checkout]` | Records the artifact location. For `home`, creates the MyFlow home and writes the `.gitignore` allowlist when it is missing. |
+| `myflow artifacts import [--workstream <id>]` | Copies checkout workstreams into the home store, then removes each checkout copy. A workstream already in the store is refused and stays where it is. |
+| `myflow artifacts status` | Reports the store mode and the checkout workstreams that still need importing. |
 
 Run them as `myflow artifacts <command>` after installing, or `node skills/myflow/scripts/cli.mjs artifacts <command>` from a checkout. Every command prints one JSON object.
+
+### Upgrading from artifact sync
+
+Earlier releases kept the MyFlow home in a Git repository and pushed it to a private remote. That is gone, and it is a breaking change:
+
+- `myflow artifacts sync`, `myflow artifacts pull`, and the `--remote` and `--no-remote` options of `init` were removed. They now exit with status 2 and say that sync was removed.
+- `myflow stage` writes files only. Its receipts no longer report a sync result.
+- A stored `artifacts.remote` setting is ignored. `myflow doctor` warns about it under `config.file`. An existing `~/.myflow/.git` is left as it is, and MyFlow no longer commits to it.
+
+To keep artifacts on more than one machine, set up your own sync for `~/.myflow`.
 
 ### Let your agent reach the artifact store
 
@@ -167,7 +174,7 @@ The home store is under `~/.myflow`, outside the repository, so each agent needs
 
 ## Repository stories
 
-Ask the `story` skill to tell a repository’s story or answer a question with a dated chapter. It reads the artifact record, writes cited narrative through validated page sources, and assembles offline HTML with three linkable lens tabs. The entry page at `repositories/index.html` lists narrated repositories; each story links back to it. The skill pulls before writing and syncs the story folder and entry page to the same private artifact remote. Follow `skills/story/references/authoring-checklist.md` to check evidence, chapter revisions, links, reader behavior and sync before delivery. See `skills/story/references/styling.md` for reader theme overrides.
+Ask the `story` skill to tell a repository’s story or answer a question with a dated chapter. It reads the artifact record, writes cited narrative through validated page sources, and assembles offline HTML with three linkable lens tabs. The entry page at `repositories/index.html` lists narrated repositories; each story links back to it. The skill writes the story folder and the entry page to the artifact store, and your own sync tool carries them to other machines. Story pages quote artifacts, so keep wherever you sync the store private. Follow `skills/story/references/authoring-checklist.md` to check evidence, chapter revisions, links and reader behavior before delivery. See `skills/story/references/styling.md` for reader theme overrides.
 
 ## Workflow
 
@@ -179,13 +186,13 @@ Onboard repository (when needed)
 | Stage | Skill | Output |
 |---|---|---|
 | Onboarding | `onboard` | Repository map, discovery report, and evaluation record |
-| Scope | `scope` | Alignment artifact with Must, Should, and Explicitly deferred criteria and an optional appetite, risk and depth decision, selected specialists |
+| Scope | `scope` | Shared alignment document with Must, Should, and Explicitly deferred criteria and an optional appetite; Scope record with the risk and depth decision and selected specialists |
 | Plan | `plan` | Lightweight or full executable plan with a verification map that carries each criterion's tier |
 | Implement | `implement` | Green phase commits and an implementation checkpoint |
 | Verify | `verify` | Validation report, linked review evidence, and a manual-verification brief |
 | Close | `close` | Evidence-gated documentation, delivery, learning, and closeout |
 
-After the final green phase, the same parent session loads the installed `verify` skill and executes it immediately. Invoking `verify` by hand is recovery/rehydration guidance only, not a command the developer has to remember. Verify loads and executes the sibling `code-review` skill with the exact implementation scope and accepted plan. Its fresh review lanes cover Correctness and Risk, Standards and Maintainability, and Spec Fidelity. A confirmed P0/P1 finding blocks only when it traces to a Must criterion, an ADR or architectural rule, or a golden-path correctness, data-integrity, or security failure. Untraced P0/P1 findings and unfixed P2 findings become follow-up tickets in the tracker the repository map names; P2 does not block. After a failed review, re-review covers only the fix, unless the plan changed or a fix decision restarted the count. On the second loop-back, a finding blocks only with executed evidence and a root-cause tag. The third loop-back is a decision request: the workstream pauses, blocked, until the decision owner decides fix (the count resets), defer, or cut. Running out of loop-backs is never a pass. The `verify` skill holds the details. Close inspects linked passing review evidence and matching provenance instead of trusting only a top-level validation pass.
+After the final green phase, the same parent session loads the installed `verify` skill and executes it immediately. Invoking `verify` by hand is recovery/rehydration guidance only, not a command the developer has to remember. Verify loads and executes the sibling `code-review` skill with the exact implementation scope and accepted plan. Its fresh review lanes cover Correctness and Risk, Standards and Maintainability, and Spec Fidelity. A confirmed P0/P1 finding blocks only when it traces to a Must criterion, an ADR or architectural rule, or a golden-path correctness, data-integrity, or security failure. Untraced P0/P1 findings and unfixed P2 findings are follow-ups, and the decision owner chooses each one's disposition; P2 does not block. After a failed review, re-review covers only the fix, unless the plan changed or a fix decision restarted the count. On the second loop-back, a finding blocks only with executed evidence and a root-cause tag. The third loop-back is a decision request: the workstream pauses, blocked, until the decision owner decides fix (the count resets), defer, or cut. Running out of loop-backs is never a pass. The `verify` skill holds the details. Close inspects linked passing review evidence and matching provenance instead of trusting only a top-level validation pass.
 
 When work needs correction, record the finding and enter the owning stage. Return as often as needed. The journal records what happened; it never authorizes the move. If a journal write fails, keep the workstream artifact current and retry the write later without inventing history. After any correction or planned slice, run fresh Verify and review before Close. Close reports unresolved audit entries honestly; they do not veto verified work.
 
@@ -193,7 +200,19 @@ When work needs correction, record the finding and enter the owning stage. Retur
 
 A fresh session runs the repository-map resolver, `myflow map discover --cwd <git-root>`, reads the map it selects, then reads `workstream.md` and the authoritative stage artifact. Small work uses the lightweight path; structural work adds Design and a full plan.
 
-Every stage edge (entered, accepted, completed) is recorded by one command, `myflow stage`, which also syncs. The sync is non-blocking: an unreachable remote is reported and never stops the work.
+Every stage edge (entered, accepted, completed) is recorded by one command, `myflow stage`, which writes the lifecycle journal and nothing else. Recording is non-blocking: a failed journal write is reported for repair and never stops the work.
+
+### Cloudless inputs and tickets
+
+Onboarding records the project's Cloudless Workspace, its tracker, and where alignment documents and UI mock-ups go. Each answer can be `none`. The stages then use them:
+
+- **Shared alignment document.** Scope adopts an alignment document you name, as a Cloudless document link or a file path in a mapped folder, or creates one in the alignment home. It holds what collaborators shape: intent, outcome, non-goals, tiered acceptance criteria, appetite, and the ticket and mock-up links. `workstream.md` records the reference as `alignment_document`. Scope's own record stays in the artifact store, links the document, and notes the version it accepted. With no alignment home, the alignment stays in the Scope record, and Scope says so.
+- **UI mock-up gate.** Scope records whether the work changes UI. When it does, a UI mock-up link, such as a Cloudless exhibit, is required before Implement: Plan does not mark the plan `ready` and Implement does not start without it.
+- **Workstream ticket.** Scope records the ticket the work implements in `workstream.md`. Close offers to close it, and acts only on your yes.
+- **Follow-up dispositions.** At Verify, the decision owner confirms or changes a proposed disposition for each follow-up: **dismiss**, **group** (several findings in one ticket), or **individual** (one ticket each). Tracked follow-ups are always tickets, and the report lists each ticket reference.
+- **No tracker.** A repository with no tracker is an exception, and MyFlow says so loudly: onboarding and Scope warn, and Verify keeps follow-ups only in its report with the decision owner's explicit approval.
+
+The [contract](skills/myflow/references/artifact-and-stage-boundary-contract.md#alignment-document-reference) states how stages read the alignment document reference. The `scope`, `verify` and `close` skills hold the rest.
 
 The normative details live in:
 
@@ -234,9 +253,9 @@ The last two rows are a real limitation, not an oversight. If you run Kilo Code 
 | Command | What it does |
 |---|---|
 | `myflow map discover\|target [--cwd <directory>] [--map <path>]` | Selects the repository map, and reports the artifact store's `workstreamRoot`, `storeMode` and `storeFallback`. |
-| `myflow stage <subcommand> …` | Records a stage edge in the lifecycle journal, then syncs. |
+| `myflow stage <subcommand> …` | Records a stage edge in the lifecycle journal. |
 | `myflow journal <validate\|event command> …` | Validates a lifecycle journal, or records the events `stage` does not own. |
-| `myflow artifacts <init\|sync\|import\|pull\|status> …` | Manages the artifact store. See [Where artifacts live](#where-artifacts-live). |
+| `myflow artifacts <init\|import\|status> …` | Manages the artifact store. See [Where artifacts live](#where-artifacts-live). |
 | `myflow version` | Prints the installed version and commit, and whether the release was edited. |
 | `myflow setup [--bin <directory>] [--agent claude\|agents]... [--no-links] [--dry-run]` | Links the skills into agent folders, writes the `myflow` command and records the skill set folder. `--no-links` writes only the command and the configuration, for a plugin or package install. |
 | `myflow doctor [--cwd <directory>]` | Reports whether this machine is ready, with a fix for each problem. Exits with status 1 when a check fails. |

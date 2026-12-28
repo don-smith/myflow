@@ -492,7 +492,8 @@
         </div>
         <p class="stage-role">
           Discover the repository's own instructions, policies, locations and local capabilities —
-          and name what is still unknown. Runs before a workstream exists, because its findings serve
+          and name what is still unknown. Ask for the project's Cloudless Workspace, its tracker, and where
+          alignment documents and UI mock-ups go. Runs before a workstream exists, because its findings serve
           many later ones.
         </p>
         <div class="io">
@@ -508,7 +509,7 @@
         <div class="gate">
           <strong>Repository policy wins.</strong> The map points at authoritative sources rather than
           copying them, and those sources win on conflict. A missing result is explicit — never an
-          invitation to invent policy.
+          invitation to invent policy. A repository with no tracker is an exception, and onboarding says so loudly.
         </div>
       </div>
     </article>
@@ -525,8 +526,9 @@
         <p class="stage-role">
           Establish the intended outcome, acceptance criteria and risk, collaboratively and code-light.
           Acceptance criteria fall into Must, Should and Explicitly deferred tiers, with an optional appetite.
-          Scope decides how much workflow the work deserves, selects only the specialists it needs, and
-          offers an isolated branch or worktree where repository policy permits.
+          Scope adopts or creates a shared alignment document for collaborators, records the ticket the work
+          implements and whether it changes UI, decides how much workflow the work deserves, selects only the
+          specialists it needs, and offers an isolated branch or worktree where repository policy permits.
         </p>
         <div class="io">
           <div class="io-item">
@@ -535,7 +537,8 @@
           </div>
           <div class="io-item">
             <div class="io-key">Writes</div>
-            <div class="io-val"><span class="path">&lt;workstream-id&gt;/scope/</span> — the alignment artifact</div>
+            <div class="io-val">The shared alignment document — a Cloudless document link or a mapped file — and the
+              <span class="path">&lt;workstream-id&gt;/scope/</span> record, which holds the alignment itself when there is no shared document</div>
           </div>
           <div class="io-item">
             <div class="io-key">Also establishes</div>
@@ -579,6 +582,8 @@
         <div class="gate">
           <strong>Outcomes before implementation details.</strong> The plan is authority for Implement,
           not a description of it — so it is accepted before code is written, and stays immutable once it is.
+          When the work changes UI, a mock-up link, such as a Cloudless exhibit, comes first: the plan is not
+          <code>ready</code> and Implement does not start without it.
         </div>
       </div>
     </article>
@@ -627,7 +632,9 @@
           context: <strong>Correctness and Risk</strong>, <strong>Standards and Maintainability</strong>,
           <strong>Spec Fidelity</strong>. A confirmed P0 or P1 blocks only when it traces to a Must criterion,
           an ADR or architectural rule, or a golden-path correctness, data-integrity, or security failure.
-          Untraced findings and unfixed P2s become tracker follow-ups.
+          Untraced findings and unfixed P2s are follow-ups: the decision owner dismisses them, groups them into
+          one ticket, or files one ticket each. With no tracker, the report keeps them only with the decision
+          owner's approval.
         </p>
         <div class="io">
           <div class="io-item">
@@ -658,7 +665,8 @@
         </div>
         <p class="stage-role">
           Make proportionate closeout decisions with the developer: what documentation the change actually
-          earned, what was learned, and how it is delivered. Close is collaborative by design — it is the
+          earned, what was learned, and how it is delivered. Close offers to close the workstream's ticket,
+          and tracked follow-ups leave with a ticket. Close is collaborative by design — it is the
           stage where the work rejoins the team.
         </p>
         <div class="io">
@@ -697,7 +705,7 @@
     ├── <span class="hl">workstream.md</span>      <span class="note">index + current state</span>
     ├── <span class="dir">lifecycle/</span>
     │   └── events.jsonl   <span class="note">authoritative journal</span>
-    ├── <span class="dir">scope/</span>           <span class="note">alignment</span>
+    ├── <span class="dir">scope/</span>           <span class="note">Scope record</span>
     ├── <span class="dir">research/</span>        <span class="note">when a specialist was used</span>
     ├── <span class="dir">design/</span>          <span class="note">only when structural</span>
     ├── <span class="dir">plan/</span>            <span class="note">implementation authority</span>
@@ -711,7 +719,7 @@
         <h4>Artifacts are not product source</h4>
         <p>
           They are evidence about the work, so by default they live outside the repository, under
-          <code>~/.myflow</code>, optionally pushed to a private Git remote you own. Sandboxed agents
+          <code>~/.myflow</code>. MyFlow only writes files; you sync that folder with your own tool. Sandboxed agents
           fall back to <code>.myflow/workstreams/</code> in the checkout and say so; <code>myflow artifacts
           import</code> moves them home later.
         </p>
@@ -732,10 +740,12 @@
         </p>
       </div>
       <div class="note-item">
-        <h4>Only allowlisted paths sync</h4>
+        <h4>Your tool syncs the store</h4>
         <p>
-          Maps, onboarding records and workstreams travel. Configuration, credentials and raw observations
-          stay on the machine — enforced by both the store's <code>.gitignore</code> and the sync command.
+          MyFlow runs no Git and pushes nothing. Sync <code>~/.myflow</code> with a tool you choose, such as
+          Cloudless Markdown Artifacts, and keep it private. The store's <code>.gitignore</code> allowlist lets
+          maps, onboarding records, workstreams and story pages travel, and keeps configuration and raw
+          observations on the machine for a tool that honours it.
         </p>
       </div>
     </div>

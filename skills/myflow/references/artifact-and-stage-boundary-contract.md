@@ -49,13 +49,13 @@ MyFlow separates repository-level knowledge from workstream evidence. A **workst
 | Observation state and reports | Preferred personal global repository target: `<MYFLOW_HOME>/repositories/<identity>/observations/<workstream-id>/` | Private third-party evidence and curated flow reports; never written to the target worktree |
 | Workstream manifest | `<workstream-root>/<workstream-id>/workstream.md` | Current work and next action, including journal failures |
 | Lifecycle journal | `<workstream-root>/<workstream-id>/lifecycle/events.jsonl` | Append-only history of recorded facts, including older correction episodes |
-| Stage feedback (historical) | `<workstream-root>/<workstream-id>/feedback/events.jsonl` | Private stage ratings and notes from older workstreams; synced with the workstream, never written again |
+| Stage feedback (historical) | `<workstream-root>/<workstream-id>/feedback/events.jsonl` | Private stage ratings and notes from older workstreams; kept with the workstream, never written again |
 | Scope record | `<workstream-root>/<workstream-id>/scope/` | Workstream record; holds the alignment itself when there is no shared alignment document |
 | Specialist research | `<workstream-root>/<workstream-id>/research/` | Supporting evidence, when used |
 | Standalone design | `<workstream-root>/<workstream-id>/design/` | Architectural decisions and slices, when needed |
 | Executable plan | `<workstream-root>/<workstream-id>/plan/` | Implementation authority |
-| Story pages | `<MYFLOW_HOME>/repositories/<identity>/story/` | Repository narrative and page state, synced to the private artifact remote |
-| Corpus story index | `<MYFLOW_HOME>/repositories/index.html` | Navigation to repository stories, synced to the private artifact remote |
+| Story pages | `<MYFLOW_HOME>/repositories/<identity>/story/` | Repository narrative and page state, kept in the artifact store |
+| Corpus story index | `<MYFLOW_HOME>/repositories/index.html` | Navigation to repository stories, kept in the artifact store |
 | Validation report | `<workstream-root>/<workstream-id>/verify/` | Verification evidence |
 | Closeout summary, when needed | `<workstream-root>/<workstream-id>/close/` | Delivery and continuity record |
 | Exceptional handoff | `<workstream-root>/<workstream-id>/handoffs/` | Temporary bookmark |
@@ -64,26 +64,26 @@ MyFlow separates repository-level knowledge from workstream evidence. A **workst
 
 ### Artifact store
 
-Artifact location and backup are each developer's choice, stored in `<MYFLOW_HOME>/config/myflow.json` under `artifacts.location` (`home` or `checkout`) and `artifacts.remote` (a Git URL the developer owns, or `none`). MyFlow never names a particular artifact repository.
+Artifact location is each developer's choice, stored in `<MYFLOW_HOME>/config/myflow.json` under `artifacts.location` (`home` or `checkout`). MyFlow never names a particular artifact repository.
 
 | Store mode | `workstreamRoot` | Notes |
 |---|---|---|
-| `home` | `<MYFLOW_HOME>/repositories/<identity>/workstreams` | The MyFlow home is a Git repository, with or without a remote. A main checkout and its worktrees share one identity, so they share one root, and removing a worktree loses nothing. |
+| `home` | `<MYFLOW_HOME>/repositories/<identity>/workstreams` | A main checkout and its worktrees share one identity, so they share one root, and removing a worktree loses nothing. |
 | `checkout` | `<git-root>/.myflow/workstreams` | Each workstream is `.myflow/workstreams/<workstream-id>/` in the current worktree. MyFlow writes `.myflow/workstreams/.gitignore` containing `*`, so artifacts never enter the product repository and a committed `.myflow/repository-map.md` stays visible. |
 
-Without configuration, the location follows the running install: scripts invoked from inside the current Git repository select `checkout`, and scripts installed anywhere else select `home` with no remote. The invoked path is judged before symlinks are resolved. When the configured home is not writable, for example in a sandboxed agent, the resolver falls back to `checkout` and reports `storeFallback: true`; run `myflow artifacts import` later from an environment that can write the store.
+Without configuration, the location follows the running install: scripts invoked from inside the current Git repository select `checkout`, and scripts installed anywhere else select `home`. The invoked path is judged before symlinks are resolved. When the configured home is not writable, for example in a sandboxed agent, the resolver falls back to `checkout` and reports `storeFallback: true`; run `myflow artifacts import` later from an environment that can write the store.
 
-Only allowlisted paths are ever committed to the home store: per repository `repository-map.md`, `onboarding/`, `workstreams/`, `legacy-artifacts/`, and `story/**`, plus `repositories/index.html`. `config/` and raw `observations/` stay on the machine. Story pages quote artifact content into the same private remote as the artifacts; keep that remote private. The store's `.gitignore` and the sync command both enforce this.
+MyFlow only writes files. No `myflow` command runs Git against the MyFlow home, commits, pushes, pulls or configures a remote. Sharing the MyFlow home across devices, and backing it up, is the developer's own tool's job, for example a folder-sync tool such as Cloudless Markdown Artifacts. A stored `artifacts.remote` is ignored, and `myflow doctor` warns about it; an existing `<MYFLOW_HOME>/.git` is left as it is.
+
+The store's `.gitignore` allowlist names the paths meant to be shared across devices: per repository `repository-map.md`, `onboarding/`, `workstreams/`, `legacy-artifacts/`, and `story/**`, plus `repositories/index.html`. It keeps `config/` and raw `observations/` on the machine for a sync tool that honours it. Story pages quote artifact content, so keep wherever the store is synced private.
 
 | Command | Behaviour |
 |---|---|
-| `myflow artifacts init [--location home\|checkout] [--remote <url>\|--no-remote]` | Writes the configuration. For `home`, creates or adopts the store, archiving a foreign `.git` to `<MYFLOW_HOME>-safety-net-git-<date>.tgz`, restores remote content, and commits (and pushes) the allowlisted content. Warns when a GitHub remote is public. |
-| `myflow artifacts sync --workstream <id>` \| `--all` \| `--path <store-path>` | Builds a commit in a private temporary index on the remote head from one workstream (or each local workstream, or explicit allowlisted paths), including deletions, then pushes with retry. Never touches the store's working directory or other workstreams. Without a remote it commits locally; in `checkout` mode it does nothing. Warns when the remote changed the same workstream since this machine's last sync (last push wins). |
-| `myflow artifacts import [--workstream <id>]` | Moves checkout workstreams into the home store and removes each checkout copy only after its commit, and push when a remote exists, succeed. |
-| `myflow artifacts pull` | Restores remote files missing locally. Never overwrites or deletes a local file. |
-| `myflow artifacts status` | Reports the store mode, unsynced workstreams, and checkout workstreams that still need `import`. |
+| `myflow artifacts init [--location home\|checkout]` | Writes `artifacts.location`. For `home`, creates `<MYFLOW_HOME>` and writes the store `.gitignore` when it is absent. Never runs Git. |
+| `myflow artifacts import [--workstream <id>]` | Copies each checkout workstream into the home store, then removes the checkout copy. A workstream that already exists in the store is refused, reported, and left in the checkout. |
+| `myflow artifacts status` | Reports the store mode, any fallback, the MyFlow home and workstream root, and checkout workstreams that still need `import`. |
 
-Run these as `myflow artifacts <command>`. Every command accepts `--cwd <directory>` and prints one JSON object. Keep any artifact remote private.
+Run these as `myflow artifacts <command>`. Every command accepts `--cwd <directory>` and prints one JSON object. The removed `sync` and `pull` commands, and the removed `--remote` and `--no-remote` options, are usage errors (exit 2).
 
 Use `<timestamp>_<topic-kebab>.md` for run-specific artifacts unless the repository map specifies another convention. Link related artifacts rather than copying their contents.
 
@@ -194,6 +194,8 @@ The shared alignment document holds what collaborators shape: intent, outcome, n
 
 The Scope record (`scope/<timestamp>_<topic>.md`, `kind: myflow-alignment`) is the artifact `myflow stage accept` records. It states which version of the shared document was accepted: the Cloudless document version for a link, or the file's SHA-256 for a path, with the time. Collaborators may change the shared document after acceptance, so a later digest mismatch is not an error.
 
+The shared document, or the Scope record when there is none, also carries `ticket`, `ui_changes` and `ui_mockup`. When `ui_changes` is `yes`, a UI mock-up link is required before Implement: Plan does not mark the plan `ready`, and Implement does not start its first phase, while `ui_mockup` is empty. `workstream.md` records the `ticket` the work implements; Close offers to close it and acts only on the person's yes. Tracked follow-ups always have a ticket in the tracker the repository map names. When the map names no tracker, onboarding and Scope warn prominently.
+
 ### Design disposition
 
 Every executable plan includes one of these dispositions:
@@ -224,7 +226,7 @@ The user and Scope decide the depth in situ. A stage may increase depth when evi
 6. **Use handoffs only mid-stage.** A handoff names the current stage and artifact, summarizes the live working set, and never becomes a competing specification.
 7. **Return to the owner when needed.** An implementation defect returns to Implement; an incorrect plan returns to Plan; changed architecture returns to Plan/design; a changed outcome returns to Scope. Record the reason, owner, affected evidence, and checks to rerun in the artifacts. Use `correct --action note` when available, then enter the owner stage. Return as often as evidence requires. When failed Verify returns an implementation defect after all original phases are complete, create one bounded corrective phase from the linked findings. A fresh-context implementation subagent owns the corrective phase. The parent delegates it fresh; after the corrective phase is green, commit it, update the plan and workstream checkpoints, and immediately rerun complete Verify. A corrective phase runs only when the failed report records `loop_back` 1 or 2, or after a fix decision that answers the latest decision request. No episode state or journal receipt authorizes the return.
 8. **Enter Verify without a user gate.** After the final green phase, the same parent session reads the installed `verify` skill and executes it immediately. Invoking `verify` by hand is recovery/rehydration guidance only.
-9. **Do not close on unverified work.** After the last correction, Verify reruns automated validation and fresh Correctness and Risk, Standards and Maintainability, and Spec Fidelity review lanes, then writes a report with plan and scope provenance. A confirmed P0/P1 finding blocks only when it traces to a Must criterion, an ADR or architectural rule, or a golden-path correctness, data-integrity, or security failure. Untraced P0/P1 findings and unfixed P2 findings become follow-up tickets in the tracker the repository map names; P2 does not block. After a failed review, re-review covers only the fix, unless the plan changed or a fix decision restarted the count. On the second loop-back, a finding blocks only with executed evidence and a root-cause tag. The third loop-back is a decision request: the workstream pauses, blocked, until the decision owner decides fix (the count resets), defer, or cut. Running out of loop-backs is never a pass. The `verify` skill holds the details. Close inspects the fresh report and linked passing review evidence, including every planned slice and applicable cumulative checks. Report unresolved audit entries and substantive follow-ups without calling them resolved. Journal completeness cannot replace or veto passing verification and review. Repository policy may add gates.
+9. **Do not close on unverified work.** After the last correction, Verify reruns automated validation and fresh Correctness and Risk, Standards and Maintainability, and Spec Fidelity review lanes, then writes a report with plan and scope provenance. A confirmed P0/P1 finding blocks only when it traces to a Must criterion, an ADR or architectural rule, or a golden-path correctness, data-integrity, or security failure. Untraced P0/P1 findings and unfixed P2 findings are follow-ups: the decision owner chooses each one's disposition (dismiss, group, or individual), and Verify files the kept ones as tickets in the tracker the repository map names; P2 does not block. With no tracker, Verify keeps follow-ups only in its report, and only with the decision owner's explicit approval. After a failed review, re-review covers only the fix, unless the plan changed or a fix decision restarted the count. On the second loop-back, a finding blocks only with executed evidence and a root-cause tag. The third loop-back is a decision request: the workstream pauses, blocked, until the decision owner decides fix (the count resets), defer, or cut. Running out of loop-backs is never a pass. The `verify` skill holds the details. Close inspects the fresh report and linked passing review evidence, including every planned slice and applicable cumulative checks. Report unresolved audit entries and substantive follow-ups without calling them resolved. Journal completeness cannot replace or veto passing verification and review. Repository policy may add gates.
 
 ## Lightweight plan template
 
