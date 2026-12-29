@@ -16,9 +16,9 @@
  * variable `host-detection.mjs` names for it is set. Each reading returns what it found and never
  * throws for a missing or unreadable file.
  */
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 import { AGENT_HOME_VARIABLES } from "./host-detection.mjs";
 
@@ -103,6 +103,25 @@ function expandHome(path, home) {
 
 function covers(folder, target) {
   return folder !== undefined && (target === folder || target.startsWith(`${folder}/`));
+}
+
+/** `path` with every link followed, also when its last folders do not exist yet. */
+function followLinks(path) {
+  try {
+    return realpathSync(path);
+  } catch {
+    const parent = dirname(path);
+    return parent === path ? path : join(followLinks(parent), basename(path));
+  }
+}
+
+/**
+ * Whether `path` goes through a link below the top level. Codex accepts a
+ * top-level system link, such as macOS's `/tmp`, and refuses any deeper one.
+ */
+function goesThroughLink(path) {
+  const [, top, ...rest] = path.split(sep);
+  return followLinks(path) !== join(followLinks(`${sep}${top}`), ...rest);
 }
 
 /**
@@ -213,13 +232,17 @@ function tomlStrings(text) {
  * line scan of `config.toml` in the Codex home: `sandbox_mode =
  * "danger-full-access"`, or `writable_roots` under `[sandbox_workspace_write]`.
  *
- * Returns `{ inUse, path, state, writable }`, where `state` is `full-access`,
- * `granted`, `partial`, `missing` or `unknown`. `unknown` means
- * `writable_roots` is present but the scan cannot read its value.
+ * Returns `{ inUse, path, root, state, writable }`, where `state` is
+ * `full-access`, `granted`, `linked`, `partial`, `missing` or `unknown`.
+ * `unknown` means `writable_roots` is present but the scan cannot read its
+ * value. Codex's sandbox does not start when a writable root goes through a
+ * link, so `root` is the real path of `target`, the one to configure, and
+ * `linked` means a root reaches `target` through a link.
  */
 export function codexAccess(target, env = process.env) {
   const paths = agentPaths(env);
-  const base = { inUse: existsSync(paths.codex.root), path: paths.codex.config };
+  const root = followLinks(target);
+  const base = { inUse: existsSync(paths.codex.root), path: paths.codex.config, root };
   let text;
   try {
     text = readFileSync(paths.codex.config, "utf8");
@@ -229,6 +252,7 @@ export function codexAccess(target, env = process.env) {
 
   let table = "";
   let writable;
+  let linked = false;
   let unreadable = false;
   const lines = text.split("\n");
   for (let index = 0; index < lines.length; index += 1) {
@@ -255,10 +279,15 @@ export function codexAccess(target, env = process.env) {
         unreadable = true;
         continue;
       }
-      writable = tomlStrings(value).some((root) => covers(expandHome(root, paths.home), target));
+      const covering = tomlStrings(value)
+        .map((entry) => expandHome(entry, paths.home))
+        .filter((folder) => folder !== undefined && covers(followLinks(folder), root));
+      linked = covering.some(goesThroughLink);
+      writable = covering.length > 0 && !linked;
     }
   }
 
+  if (linked) return { ...base, state: "linked", writable };
   if (writable === true) return { ...base, state: "granted", writable };
   if (unreadable) return { ...base, state: "unknown", writable };
   if (writable === undefined) return { ...base, state: "missing", writable };

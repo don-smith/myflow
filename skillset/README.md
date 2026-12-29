@@ -91,6 +91,8 @@ MyFlow keeps workstream artifacts outside the repository by default, under `~/.m
   writable_roots = ["/absolute/path/to/your/home/.myflow"]
   ```
 
+  If `~/.myflow` is a link to another folder, use the real path of that folder. Codex's sandbox does not start with a linked writable root.
+
 - **Pi and other agents** (`access.other`) keep no setting that `doctor` can read, so the check is always `unknown`. If an agent asks before it writes outside the repository, allow `~/.myflow` in that agent's own settings.
 
 ## First use in a repository

@@ -404,15 +404,19 @@ function accessChecks(root, env) {
   }
 
   const codex = codexAccess(target, env);
-  const codexFix = `In ${tilde(codex.path, home)}, under [sandbox_workspace_write], set writable_roots = ["${target}"].`;
+  const codexFix = `In ${tilde(codex.path, home)}, under [sandbox_workspace_write], set writable_roots = ["${codex.root}"].`;
   if (!codex.inUse) checks.push(check("access.codex", "ok", "Skipped: Codex not found in this home folder."));
   else if (codex.state === "full-access") checks.push(check("access.codex", "ok", "Codex runs without a sandbox (danger-full-access)."));
   else if (codex.state === "granted") checks.push(check("access.codex", "ok", `Codex's sandbox may write ${shownTarget}.`));
-  else if (codex.state === "unknown") {
+  else if (codex.state === "linked") {
+    checks.push(check("access.codex", "warn",
+      `Codex's writable_roots reaches ${shownTarget} through a link, and Codex's sandbox does not start with a linked writable root.`,
+      `In ${tilde(codex.path, home)}, under [sandbox_workspace_write], replace the linked folder in writable_roots with its real path, "${codex.root}".`));
+  } else if (codex.state === "unknown") {
     checks.push(check("access.codex", "unknown", `${tilde(codex.path, home)} sets writable_roots in a form this check cannot read.`, codexFix));
   } else {
     checks.push(check("access.codex", "warn",
-      `Codex's sandbox: writable_roots does not include ${shownTarget}, so MyFlow stores artifacts in the checkout.`, codexFix));
+      `Codex's sandbox: writable_roots does not include ${tilde(codex.root, home)}, so MyFlow stores artifacts in the checkout.`, codexFix));
   }
 
   checks.push(check("access.other", "unknown",

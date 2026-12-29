@@ -65,6 +65,8 @@ sandbox_mode = "workspace-write"
 writable_roots = ["/absolute/path/to/your/home/.myflow"]
 ```
 
+If `~/.myflow` is a link to another folder, use the real path of that folder. Codex's sandbox does not start with a linked writable root.
+
 Without that, nothing is lost: run `myflow artifacts import` later from a session that can write the store.
 
 ### Cursor

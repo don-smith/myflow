@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
@@ -233,6 +233,38 @@ test("Codex access depends only on a writable MyFlow home, not on network_access
   assert.match(missing.detail, /writable_roots does not include/);
   assert.doesNotMatch(missing.detail, /network/);
   assert.doesNotMatch(missing.fix, /network_access/);
+});
+
+test("Codex access to a linked MyFlow home asks for the real path", async () => {
+  const m = readyMachine();
+  const codex = join(m.scratch, "codex-home");
+  mkdirSync(codex);
+  m.env.CODEX_HOME = codex;
+  const link = join(m.home, ".myflow");
+  const real = join(m.home, "synced", "myflow");
+  mkdirSync(join(m.home, "synced"));
+  renameSync(link, real);
+  symlinkSync(real, link);
+  const configure = (...roots) => writeFileSync(join(codex, "config.toml"),
+    `[sandbox_workspace_write]\nwritable_roots = ${JSON.stringify(roots)}\n`);
+
+  // No setting yet: the fix names the folder Codex accepts, never the link.
+  const missing = await check(m, "access.codex");
+  assertProblem(missing, "warn", /does not include ~\/synced\/myflow/);
+  assert.ok(missing.fix.includes(`["${real}"]`), missing.fix);
+
+  // Codex's sandbox does not start with a linked root, even beside the real one.
+  for (const roots of [[link], [real, link], [join(link, "..", ".myflow")]]) {
+    configure(...roots);
+    const linked = await check(m, "access.codex");
+    assertProblem(linked, "warn", /through a link/);
+    assert.ok(linked.fix.includes(`"${real}"`), linked.fix);
+  }
+
+  for (const root of [real, join(m.home, "synced")]) {
+    configure(root);
+    assert.equal((await check(m, "access.codex")).status, "ok", root);
+  }
 });
 
 test("an edited release warns and names intake", async () => {
