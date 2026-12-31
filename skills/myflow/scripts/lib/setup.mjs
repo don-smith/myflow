@@ -15,6 +15,8 @@
  *    A `myflow` that does not carry the wrapper marker is never replaced.
  * 4. Record `skillSet.folder` in the MyFlow configuration, keeping every
  *    other key.
+ * 5. Offer each agent in use the setting that lets it write to the MyFlow
+ *    home (`agent-access.mjs`). It is written only after a yes.
  *
  * With `links: false` (`--no-links`), for agents that load MyFlow from a
  * plugin or package, setup skips steps 1 and 2 and records
@@ -44,6 +46,7 @@ import {
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { agentsToOffer, offerAccess } from "./agent-access.mjs";
 import { AGENT_FOLDER_IDS, agentSkillFolders, userHome } from "./agent-folders.mjs";
 import { temporaryName } from "./file-writes.mjs";
 import { myflowConfigPath, myflowHome, writeMyflowConfig } from "./myflow-home.mjs";
@@ -224,23 +227,28 @@ function readConfig(path) {
  * Runs setup. `root` defaults to this skill set, `env` supplies `HOME`, the
  * Codex home and `MYFLOW_HOME`, `agents` limits the agent folders (ids from
  * `AGENT_FOLDER_IDS`), `bin` moves the wrapper, and `links: false` writes
- * only the wrapper and the configuration.
+ * only the wrapper and the configuration. `grantAccess` is a yes to every
+ * access setting; otherwise `confirmAccess(change)` answers for each one, and
+ * without it none is written.
  *
  * Returns `{ ok, dryRun, root, links, actions }`. `ok` is false when an entry
- * was refused. Each action is `{ action, path, ... }`, where `action` is
+ * was refused, or an access setting with a yes was not written. Each action is `{ action, path, ... }`, where `action` is
  * `link`, `keep`, `relink`, `conflict`, `stale`, `write-wrapper`,
- * `keep-wrapper`, `refuse-wrapper`, `write-config`, `keep-config` or
- * `refuse-config`.
+ * `keep-wrapper`, `refuse-wrapper`, `write-config`, `keep-config`,
+ * `refuse-config`, or an access action that `offerAccess` lists.
  */
-export function setup({
+export async function setup({
   root = skillSetRoot(),
   env = process.env,
   agents = AGENT_FOLDER_IDS,
   bin = defaultBinFolder(env),
   dryRun = false,
   links = true,
+  grantAccess = false,
+  confirmAccess,
 } = {}) {
   const actions = [];
+  const offers = agentsToOffer(agents, env);
   const names = skillNames(root);
 
   for (const folder of agentSkillFolders(env).filter(({ id }) => links && agents.includes(id))) {
@@ -335,6 +343,9 @@ export function setup({
     }
   }
 
+  const access = await offerAccess(offers, { grant: grantAccess, confirm: confirmAccess, dryRun });
+  actions.push(...access.actions);
+
   const refused = new Set(["conflict", "refuse-wrapper", "refuse-config"]);
-  return { ok: !actions.some(({ action }) => refused.has(action)), dryRun, root, links, actions };
+  return { ok: access.ok && !actions.some(({ action }) => refused.has(action)), dryRun, root, links, actions };
 }

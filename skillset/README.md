@@ -25,11 +25,12 @@ You need Node.js 24 or later and Git, on macOS or Linux.
 
 4. Run `myflow doctor` again until no check is `fail`.
 
-Setup does three things, and prints each action as JSON:
+Setup does four things, and prints each action as JSON:
 
 - It links every folder under `skills/` into `~/.claude/skills` for Claude Code and into `~/.agents/skills` for Codex and Pi. Each link is a whole skill folder, never a copy.
 - It writes the `myflow` command to `~/.local/bin/myflow`. The command runs this skill set's `skills/myflow/scripts/cli.mjs`.
 - It records this skill set's folder in `~/.myflow/config/myflow.json`, and keeps every other setting in that file.
+- It offers to let Claude Code and Codex write to `~/.myflow`, and changes their settings only after your yes. See [Let your agent reach the artifact store](#let-your-agent-reach-the-artifact-store).
 
 Setup never replaces a file or link that it did not make. If a skill name or `myflow` is already taken, setup reports a conflict, leaves the entry as it is and exits with status 1. To see what setup would do without writing anything, add `--dry-run`. To link into one agent folder only, add `--agent claude` or `--agent agents`. To write `myflow` to another folder, add `--bin <folder>`.
 
@@ -76,13 +77,15 @@ If `command.path` fails, setup has written `myflow` to a folder that is not on y
 
 MyFlow keeps workstream artifacts outside the repository by default, under `~/.myflow`. Each agent needs permission to write there. `doctor` checks this for Claude Code and Codex, and gives the exact setting to add.
 
-- **Claude Code** (`access.claude`) writes there without asking only when you allow it. Add this to `~/.claude/settings.json` once:
+Setup offers to add both settings. In a terminal, it shows each change and asks before it writes, because each one gives an agent write access. Anything but `y` or `yes` changes nothing. With no terminal to ask in, setup lists the changes in its report and writes none of them. To say yes to every change without being asked, add `--grant-access`. Setup keeps every other setting. If it cannot edit a file safely, it leaves the file alone and reports the manual step.
+
+- **Claude Code** (`access.claude`) writes there without asking only when you allow it. Setup adds this to `~/.claude/settings.json`, or you can add it by hand:
 
   ```json
   { "permissions": { "additionalDirectories": ["~/.myflow"] } }
   ```
 
-- **Codex** (`access.codex`): its `workspace-write` sandbox blocks writes outside the workspace. MyFlow notices, stores artifacts in the checkout and says so. To let it use the store, make your MyFlow home writable in `~/.codex/config.toml`:
+- **Codex** (`access.codex`): its `workspace-write` sandbox blocks writes outside the workspace. MyFlow notices, stores artifacts in the checkout and says so. To let it use the store, setup adds your MyFlow home to `writable_roots` in `~/.codex/config.toml`, or you can add it by hand:
 
   ```toml
   sandbox_mode = "workspace-write"

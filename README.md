@@ -25,7 +25,7 @@ The skill set is a release of this repository, kept in a Cloudless Workspace. Cl
 
 3. Run `myflow doctor`, and apply each fix it reports until no check is `fail`.
 
-Setup links every skill folder into `~/.claude/skills` and `~/.agents/skills`, writes the `myflow` command to `~/.local/bin/myflow`, and records the skill set folder in `~/.myflow/config/myflow.json`. It never replaces a file or link that it did not make. If you move the skill set folder later, run setup again from the new folder. The skill set's own [README](skillset/README.md) covers each step, the `doctor` checks and the agent access settings.
+Setup links every skill folder into `~/.claude/skills` and `~/.agents/skills`, writes the `myflow` command to `~/.local/bin/myflow`, and records the skill set folder in `~/.myflow/config/myflow.json`. It then offers to let Claude Code and Codex write to `~/.myflow`, and changes their settings only after your yes. It never replaces a file or link that it did not make. If you move the skill set folder later, run setup again from the new folder. The skill set's own [README](skillset/README.md) covers each step, the `doctor` checks and the agent access settings.
 
 For a plugin or package install, pick the section for your agent. Every command below is taken from that host's own documentation. Installing into Claude Code, Codex, Cursor, and Pi has been confirmed by a real install; Kilo Code and OpenCode have not. The Claude Code manifests are additionally machine-checked (`claude plugin validate .`).
 
@@ -36,7 +36,7 @@ For a plugin or package install, pick the section for your agent. Every command 
 /plugin install myflow@myflow
 ```
 
-MyFlow keeps your workstream artifacts outside the repository by default, under `~/.myflow`. Claude Code will not read or write there unless you say so, so add it once in `~/.claude/settings.json`:
+MyFlow keeps your workstream artifacts outside the repository by default, under `~/.myflow`. Claude Code will not read or write there unless you say so, so say yes when [setup](#let-your-agent-reach-the-artifact-store) offers it, or add it once in `~/.claude/settings.json`:
 
 ```json
 {
@@ -56,7 +56,7 @@ codex plugin marketplace add don-smith/myflow
 
 Then install MyFlow from `/plugins` in the Codex CLI, or from the Plugins tab in the ChatGPT desktop app. The repository ships both the portable Agent Plugins manifest (`plugin.json`) and the marketplace catalog Codex reads (`.agents/plugins/marketplace.json`). Skills are invoked as `$scope`, `$plan`, and so on.
 
-Codex's `workspace-write` sandbox blocks writes outside the workspace. MyFlow notices, falls back to storing artifacts in the checkout, and says so. That still works, but the artifacts stay in the checkout until you import them. To let MyFlow use the store directly, make your MyFlow home writable in `~/.codex/config.toml`. `myflow doctor` checks this setting under `access.codex`:
+Codex's `workspace-write` sandbox blocks writes outside the workspace. MyFlow notices, falls back to storing artifacts in the checkout, and says so. That still works, but the artifacts stay in the checkout until you import them. To let MyFlow use the store directly, say yes when [setup](#let-your-agent-reach-the-artifact-store) offers it, or make your MyFlow home writable in `~/.codex/config.toml`. `myflow doctor` checks this setting under `access.codex`:
 
 ```toml
 sandbox_mode = "workspace-write"
@@ -112,7 +112,7 @@ node <install folder>/skills/myflow/scripts/cli.mjs setup --no-links
 myflow doctor
 ```
 
-`--no-links` writes only the `myflow` command and the configuration. The plugin or package already gives your agent the skills, so setup links nothing into `~/.claude/skills` or `~/.agents/skills`, and your agent loads each skill once. Setup records the choice in `~/.myflow/config/myflow.json`. `doctor` then reports `links.*` as `ok` for an agent that has a MyFlow plugin or package, and as `unknown` for one where it finds none. Setup does not record a plugin or package folder as the skill set folder, and it removes one that an earlier setup recorded.
+`--no-links` writes only the `myflow` command and the configuration, and offers the [agent access settings](#let-your-agent-reach-the-artifact-store). The plugin or package already gives your agent the skills, so setup links nothing into `~/.claude/skills` or `~/.agents/skills`, and your agent loads each skill once. Setup records the choice in `~/.myflow/config/myflow.json`. `doctor` then reports `links.*` as `ok` for an agent that has a MyFlow plugin or package, and as `unknown` for one where it finds none. Setup does not record a plugin or package folder as the skill set folder, and it removes one that an earlier setup recorded.
 
 A Claude Code plugin moves to a new folder with each plugin version. After each plugin update, run the same setup command again from the new folder. Until you do, the `myflow` command runs the old version. While the old folder is still there, `myflow doctor` warns under `command.wrapper` and its fix names the new folder. Once Claude Code removes the old folder, `myflow` stops working; run `node <new plugin folder>/skills/myflow/scripts/cli.mjs setup --no-links` to restore it. If you ran setup without `--no-links` before, the rerun repoints the links into the old folder to the new one, and `doctor` warns under `installs.*` that the agent loads MyFlow twice; its fix is to remove those links. Setup repoints any link into another MyFlow folder's `skills/<name>`, and any link ending in `skills/<name>` that no longer resolves, because it cannot tell whether it made that link; `--dry-run` lists each repoint first. An `npm install -g` of this package also puts `myflow` on the PATH, through `package.json` `bin`.
 
@@ -168,6 +168,8 @@ To keep artifacts on more than one machine, set up your own sync for `~/.myflow`
 ### Let your agent reach the artifact store
 
 The home store is under `~/.myflow`, outside the repository, so each agent needs permission to write there. `myflow doctor` checks this under `access.claude` and `access.codex`, and gives the exact setting to add.
+
+Setup offers to add both settings. In a terminal, it shows each change and asks before it writes, because each one gives an agent write access. Anything but `y` or `yes` changes nothing. With no terminal to ask in, setup lists the changes in its report and writes none of them. To say yes to every change without being asked, add `--grant-access`. Setup keeps every other setting. If it cannot edit a file safely, it leaves the file alone and reports the manual step.
 
 - **Claude Code** (`access.claude`): add `~/.myflow` to `permissions.additionalDirectories` in `~/.claude/settings.json`, as in [Claude Code](#claude-code).
 - **Codex** (`access.codex`): make your MyFlow home writable in `~/.codex/config.toml`, as in [Codex](#codex).
@@ -258,7 +260,7 @@ The last two rows are a real limitation, not an oversight. If you run Kilo Code 
 | `myflow journal <validate\|event command> …` | Validates a lifecycle journal, or records the events `stage` does not own. |
 | `myflow artifacts <init\|import\|status> …` | Manages the artifact store. See [Where artifacts live](#where-artifacts-live). |
 | `myflow version` | Prints the installed version and commit, and whether the release was edited. |
-| `myflow setup [--bin <directory>] [--agent claude\|agents]... [--no-links] [--dry-run]` | Links the skills into agent folders, writes the `myflow` command and records the skill set folder. `--no-links` writes only the command and the configuration, for a plugin or package install. |
+| `myflow setup [--bin <directory>] [--agent claude\|agents]... [--no-links] [--grant-access] [--dry-run]` | Links the skills into agent folders, writes the `myflow` command, records the skill set folder and offers the agent access settings. `--no-links` skips the links, for a plugin or package install. `--grant-access` says yes to every access setting. |
 | `myflow doctor [--cwd <directory>]` | Reports whether this machine is ready, with a fix for each problem. Exits with status 1 when a check fails. |
 | `myflow release --to <skill set folder> [--cwd <clone>]` | Releases a clone into a skill set folder. |
 | `myflow intake --from <skill set folder> [--base <commit>] [--cwd <clone>]` | Brings skill set edits into a clone for review. |

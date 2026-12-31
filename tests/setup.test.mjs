@@ -93,7 +93,7 @@ test("a rerun keeps every link and gives the same result", () => {
   const { status, report } = setup(m);
   assert.equal(status, 0);
   assert.deepEqual(snapshot(m.home), before);
-  assert.deepEqual(new Set(report.actions.map(({ action }) => action)), new Set(["keep", "keep-wrapper", "keep-config"]));
+  assert.deepEqual(new Set(report.actions.map(({ action }) => action)), new Set(["keep", "keep-wrapper", "keep-config", "offer-access"]));
   assertLinked(m, claudeSkills(m));
   assertLinked(m, sharedSkills(m));
 });
@@ -279,7 +279,7 @@ test("--no-links writes only the wrapper and the configuration, and records the 
   assert.ok(readFileSync(wrapperPath(m), "utf8").includes(join(root, "skills", "myflow", "scripts", "cli.mjs")));
   // A plugin folder is not a skill set folder, so it is not recorded as one.
   assert.deepEqual(JSON.parse(readFileSync(configPath(m), "utf8")), { skillSet: { links: false } });
-  assert.deepEqual(new Set(report.actions.map(({ action }) => action)), new Set(["write-wrapper", "write-config"]));
+  assert.deepEqual(new Set(report.actions.map(({ action }) => action)), new Set(["write-wrapper", "write-config", "offer-access"]));
 
   // From a skill set, --no-links still records the folder.
   const fromSkillSet = setup(m, ["--no-links"]);

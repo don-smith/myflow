@@ -46,7 +46,7 @@ After the final green phase, Implement reads the installed `verify` skill and ex
 ### Entry point and release channel decisions
 
 - Skills reach the shared scripts only through the `myflow` command on the PATH (`skills/myflow/scripts/cli.mjs`). Lint rule 6 rejects `node ../` in skill Markdown. Every script works through a linked skill folder and from any working folder.
-- `myflow setup` links each skill folder into the agent skill folders, writes the `myflow` command and records the skill set folder. `myflow doctor` is the single readiness check. `skills/myflow/scripts/lib/agent-folders.mjs` is the only code that names an agent folder.
+- `myflow setup` links each skill folder into the agent skill folders, writes the `myflow` command, records the skill set folder, and offers the agent access settings, which it writes only after a yes. `myflow doctor` is the single readiness check. `skills/myflow/scripts/lib/agent-folders.mjs` is the only code that names an agent folder.
 - The repository is the source, and the Cloudless skill set is a release channel. `myflow release` writes `skills/myflow/release.json` (version, commit, file digests). `myflow intake` brings skill set edits back into a clone, and a release refuses while edits are pending. Tests stay in the repository.
 - `onboard` can add a short pointer section to a repository's `AGENTS.md`. It names the Cloudless Workspace and the MyFlow skill set, and names no agent and no artifact repository.
 - MyFlow needs Node.js 24 or later.

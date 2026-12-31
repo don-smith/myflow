@@ -27,6 +27,11 @@ export function userHome(env = process.env) {
   return env.HOME ? resolve(env.HOME) : homedir();
 }
 
+/** Shows `path` with a leading home folder as `~`. */
+export function tilde(path, home) {
+  return path === home ? "~" : path.startsWith(`${home}/`) ? `~/${path.slice(home.length + 1)}` : path;
+}
+
 /** The Codex home: its variable when set, else `~/.codex`. */
 export function codexHome(env = process.env) {
   const configured = env[AGENT_HOME_VARIABLES.codex];
@@ -78,13 +83,20 @@ export function agentSkillFolders(env = process.env) {
   ];
 }
 
-function readJson(path) {
-  let text;
+function readTextOrNothing(path) {
   try {
-    text = readFileSync(path, "utf8");
+    return readFileSync(path, "utf8");
   } catch {
-    return { state: "missing" };
+    return undefined;
   }
+}
+
+function readJson(path) {
+  return parseJson(readTextOrNothing(path));
+}
+
+function parseJson(text) {
+  if (text === undefined) return { state: "missing" };
   try {
     return { state: "read", value: JSON.parse(text) };
   } catch {
@@ -130,8 +142,13 @@ function goesThroughLink(path) {
  * Returns `{ inUse, state: "covered"|"missing"|"invalid", path, entries }`.
  */
 export function claudeAccess(target, env = process.env) {
+  return claudeAccessIn(readTextOrNothing(agentPaths(env).claude.settings), target, env);
+}
+
+/** `claudeAccess`, for settings that hold `text` (undefined for no file). */
+export function claudeAccessIn(text, target, env = process.env) {
   const paths = agentPaths(env);
-  const settings = readJson(paths.claude.settings);
+  const settings = parseJson(text);
   const base = { inUse: existsSync(paths.claude.root), path: paths.claude.settings };
   if (settings.state === "invalid") return { ...base, state: "invalid", entries: [] };
   const entries = settings.value?.permissions?.additionalDirectories;
@@ -240,15 +257,15 @@ function tomlStrings(text) {
  * `linked` means a root reaches `target` through a link.
  */
 export function codexAccess(target, env = process.env) {
+  return codexAccessIn(readTextOrNothing(agentPaths(env).codex.config), target, env);
+}
+
+/** `codexAccess`, for a `config.toml` that holds `text` (undefined for no file). */
+export function codexAccessIn(text, target, env = process.env) {
   const paths = agentPaths(env);
   const root = followLinks(target);
   const base = { inUse: existsSync(paths.codex.root), path: paths.codex.config, root };
-  let text;
-  try {
-    text = readFileSync(paths.codex.config, "utf8");
-  } catch {
-    return { ...base, state: "missing", writable: undefined };
-  }
+  if (text === undefined) return { ...base, state: "missing", writable: undefined };
 
   let table = "";
   let writable;

@@ -45,6 +45,7 @@ import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, mkdtempSync, readFileSync, realpathSync, rmdirSync, statSync } from "node:fs";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 
+import { claudeManualStep, codexManualStep } from "./agent-access.mjs";
 import {
   agentSkillFolders,
   claudeAccess,
@@ -52,6 +53,7 @@ import {
   codexAccess,
   codexMyflowPlugins,
   piMyflowPackages,
+  tilde,
   userHome,
 } from "./agent-folders.mjs";
 import { myflowConfigPath, myflowHome, repositoryStoreDirectory } from "./myflow-home.mjs";
@@ -85,11 +87,6 @@ function realOrSelf(path) {
   } catch {
     return resolve(path);
   }
-}
-
-/** Shows `path` with a leading home folder as `~`. */
-function tilde(path, home) {
-  return path === home ? "~" : path.startsWith(`${home}/`) ? `~/${path.slice(home.length + 1)}` : path;
 }
 
 /**
@@ -385,12 +382,14 @@ async function storeCheck(root, cwd, env, inRepository) {
   }
 }
 
-function accessChecks(root, env) {
+function accessChecks(root, env, noLinks, folders) {
   const home = userHome(env);
   const target = myflowHome(env);
   const shownTarget = tilde(target, home);
   const readme = join(root, "README.md");
   const checks = [];
+  // Where a plugin alone gives the agent MyFlow, setup would add a second copy as links.
+  const offer = (agent) => !noLinks && !folders.find(({ id }) => id === agent)?.hasLinks ? "" : ` Or run \`${setupCommand(root, { noLinks, agent })}\` in a terminal, which offers to add it.`;
 
   const claude = claudeAccess(target, env);
   if (!claude.inUse) checks.push(check("access.claude", "ok", "Skipped: Claude Code not found in this home folder."));
@@ -400,23 +399,24 @@ function accessChecks(root, env) {
       claude.state === "invalid"
         ? `${tilde(claude.path, home)} cannot be read as JSON, so Claude Code's access to ${shownTarget} is not known.`
         : `Claude Code's permissions.additionalDirectories does not include ${shownTarget}, so it asks before each artifact write.`,
-      `Add ${shownTarget} to permissions.additionalDirectories in ${tilde(claude.path, home)}: { "permissions": { "additionalDirectories": ["${shownTarget}"] } }`));
+      `${claudeManualStep(target, claude, env)}${claude.state === "missing" ? offer("claude") : ""}`));
   }
 
   const codex = codexAccess(target, env);
-  const codexFix = `In ${tilde(codex.path, home)}, under [sandbox_workspace_write], set writable_roots = ["${codex.root}"].`;
+  const codexFix = codexManualStep(codex, env);
   if (!codex.inUse) checks.push(check("access.codex", "ok", "Skipped: Codex not found in this home folder."));
   else if (codex.state === "full-access") checks.push(check("access.codex", "ok", "Codex runs without a sandbox (danger-full-access)."));
   else if (codex.state === "granted") checks.push(check("access.codex", "ok", `Codex's sandbox may write ${shownTarget}.`));
   else if (codex.state === "linked") {
     checks.push(check("access.codex", "warn",
       `Codex's writable_roots reaches ${shownTarget} through a link, and Codex's sandbox does not start with a linked writable root.`,
-      `In ${tilde(codex.path, home)}, under [sandbox_workspace_write], replace the linked folder in writable_roots with its real path, "${codex.root}".`));
+      codexFix));
   } else if (codex.state === "unknown") {
     checks.push(check("access.codex", "unknown", `${tilde(codex.path, home)} sets writable_roots in a form this check cannot read.`, codexFix));
   } else {
     checks.push(check("access.codex", "warn",
-      `Codex's sandbox: writable_roots does not include ${tilde(codex.root, home)}, so MyFlow stores artifacts in the checkout.`, codexFix));
+      `Codex's sandbox: writable_roots does not include ${tilde(codex.root, home)}, so MyFlow stores artifacts in the checkout.`,
+      `${codexFix}${offer("agents")}`));
   }
 
   checks.push(check("access.other", "unknown",
@@ -492,7 +492,7 @@ export async function doctor({
     ...installChecks(root, env, folders, installs),
     configCheck(root, env, config),
     await storeCheck(root, directory, env, context !== undefined),
-    ...accessChecks(root, env),
+    ...accessChecks(root, env, ranWithoutLinks(config), folders),
     versionCheck(root),
     mapCheck(directory, env, context),
   ];

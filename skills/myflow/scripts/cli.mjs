@@ -9,7 +9,7 @@
  *   myflow journal <validate|<event command>> ...
  *   myflow artifacts <init|import|status> ...
  *   myflow version
- *   myflow setup [--bin <directory>] [--agent claude|agents]... [--no-links] [--dry-run]
+ *   myflow setup [--bin <directory>] [--agent claude|agents]... [--no-links] [--grant-access] [--dry-run]
  *   myflow doctor [--cwd <directory>]
  *   myflow release --to <skill set folder> [--cwd <clone>]
  *   myflow intake --from <skill set folder> [--base <commit>] [--cwd <clone>]
@@ -35,7 +35,7 @@ export const usage = `usage: myflow <command> [arguments]
   journal <validate|<event command>> ...
   artifacts <init|import|status> [--cwd <directory>] ...
   version
-  setup [--bin <directory>] [--agent claude|agents]... [--no-links] [--dry-run]
+  setup [--bin <directory>] [--agent claude|agents]... [--no-links] [--grant-access] [--dry-run]
   doctor [--cwd <directory>]
   release --to <skill set folder> [--cwd <clone>]
   intake --from <skill set folder> [--base <commit>] [--cwd <clone>]
@@ -116,10 +116,30 @@ async function artifacts(arguments_, { invokedPath, stdout, stderr }) {
   }
 }
 
-const setupUsage = "usage: myflow setup [--bin <directory>] [--agent claude|agents]... [--no-links] [--dry-run]";
+const setupUsage = "usage: myflow setup [--bin <directory>] [--agent claude|agents]... [--no-links] [--grant-access] [--dry-run]";
 const doctorUsage = "usage: myflow doctor [--cwd <directory>]";
 
-async function setupCommand(arguments_, { stdout, stderr }) {
+/**
+ * Asks about one access setting at a time: the question goes to `stderr`, so
+ * stdout keeps its JSON, and only `y` or `yes` is a yes. The end of the input
+ * is a no to every question left.
+ */
+async function accessQuestions({ stdin, stderr }) {
+  const { createInterface } = await import("node:readline");
+  const lines = createInterface({ input: stdin });
+  const answers = lines[Symbol.asyncIterator]();
+  return {
+    async confirm({ agent, path, setting, add }) {
+      stderr.write(`\nTo let ${agent} write MyFlow artifacts, setup can change ${path}:\n  add ${JSON.stringify(add)} to ${setting}\nThis gives ${agent} write access to that folder. Make this change? [y/N] `);
+      const { value, done } = await answers.next();
+      if (done) stderr.write("\n");
+      return !done && /^\s*y(es)?\s*$/i.test(value);
+    },
+    close: () => lines.close(),
+  };
+}
+
+async function setupCommand(arguments_, { stdin, stdout, stderr }) {
   const { AGENT_FOLDER_IDS } = await import("./lib/agent-folders.mjs");
   const options = { agents: [], dryRun: false };
   for (let index = 0; index < arguments_.length; index += 1) {
@@ -127,6 +147,8 @@ async function setupCommand(arguments_, { stdout, stderr }) {
     const value = arguments_[index + 1];
     if (flag === "--dry-run") {
       options.dryRun = true;
+    } else if (flag === "--grant-access") {
+      options.grantAccess = true;
     } else if (flag === "--no-links") {
       options.links = false;
     } else if (flag === "--bin" && value) {
@@ -142,7 +164,14 @@ async function setupCommand(arguments_, { stdout, stderr }) {
   }
   if (options.agents.length === 0) delete options.agents;
   const { setup } = await import("./lib/setup.mjs");
-  const result = setup(options);
+  const canAsk = stdin.isTTY && stderr.isTTY && !options.grantAccess && !options.dryRun;
+  const questions = canAsk ? await accessQuestions({ stdin, stderr }) : undefined;
+  let result;
+  try {
+    result = await setup({ ...options, confirmAccess: questions?.confirm });
+  } finally {
+    questions?.close();
+  }
   stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   return result.ok ? 0 : 1;
 }
@@ -213,12 +242,13 @@ const SCRIPTS = {
 };
 
 /**
- * Runs one command and returns its exit code. `nodeVersion`, `stdout` and
- * `stderr` can be replaced for tests; the routed scripts write to the process.
+ * Runs one command and returns its exit code. `nodeVersion`, `stdin`, `stdout`
+ * and `stderr` can be replaced for tests; the routed scripts write to the process.
  */
 export async function run(arguments_, {
   invokedPath = process.argv[1],
   nodeVersion = process.versions.node,
+  stdin = process.stdin,
   stdout = process.stdout,
   stderr = process.stderr,
 } = {}) {
@@ -237,7 +267,7 @@ export async function run(arguments_, {
     case "artifacts":
       return artifacts(rest, { invokedPath, stdout, stderr });
     case "setup":
-      return setupCommand(rest, { stdout, stderr });
+      return setupCommand(rest, { stdin, stdout, stderr });
     case "doctor":
       return doctorCommand(rest, { nodeVersion, stdout, stderr });
     case "release":
