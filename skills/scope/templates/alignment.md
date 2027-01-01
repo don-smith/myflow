@@ -12,7 +12,7 @@ related_artifacts:
 planning_depth: lightweight # trivial-in-session | lightweight | full
 suggested_next_action: "{skill and artifact path}"
 alignment_document: "{cloudless:// document link | file path | none}" # none: the shared sections stay in this record
-# Only when alignment_document is none; otherwise the shared document holds these:
+# Only when alignment_document is none or a brief; otherwise the shared document holds these:
 ticket: "{ticket link | none}"
 ui_changes: no # yes | no
 ui_mockup: "{mock-up link | none}"
@@ -24,6 +24,8 @@ ui_mockup: "{mock-up link | none}"
 
 - Document: `{alignment_document link or path | none}`
 - Accepted shared document: `{Cloudless document version | file SHA-256}` at `{iso_timestamp}`
+
+When the document is a brief that several tickets share, keep `ticket`, `ui_changes` and `ui_mockup` in this record's frontmatter, and keep the Acceptance Criteria section here with only this workstream's criteria, and name the brief's criterion that each one comes from. Delete the other shared sections.
 
 When there is no external shared document, the shared sections (Intent and Beneficiary through Appetite) stay in this record. Delete them here when a shared document holds them.
 
@@ -58,6 +60,11 @@ When there is no external shared document, the shared sections (Intent and Benef
 ## Appetite
 
 {Optional, one line: how much this iteration takes on. Delete this section when not needed.}
+
+## Project Context
+
+- Read: {link to each requirements page, term, or decision that applies, and what it says that matters here | `none mapped`}
+- Expected to change: {link to each page whose text this work will make wrong or incomplete | `none`}
 
 ## Classification and Risk
 

@@ -51,7 +51,7 @@ If Plan discovers that a supposedly lightweight change needs a new seam, public 
 
    When the alignment does not tier its criteria, every criterion counts as Must. Plan does not change a tier. A tier change is a changed acceptance criterion and returns to Scope.
 5. Include repository-map delivery constraints: branch/integration policy, required checks, documentation, migration, and manual-verification policy where applicable.
-6. Resolve all material questions before marking the plan `ready`. Do not mark the plan `ready` while `ui_changes: yes` and `ui_mockup` is empty or `none`, in the shared document or, when there is none, the Scope record; return to Scope for the mock-up.
+6. Resolve all material questions before marking the plan `ready`. Do not mark the plan `ready` while `ui_changes: yes` and `ui_mockup` is empty or `none`, in the shared document or, when there is none, the Scope record; return to Scope for the mock-up. When the document is a brief, read both from the Scope record.
 7. Write the plan under:
 
    ```text

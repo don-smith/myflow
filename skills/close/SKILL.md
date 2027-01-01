@@ -33,6 +33,8 @@ Record a real wait with `stage-blocked` and `stage-unblocked` through `myflow jo
 With the developer, select only actions supported by Verify evidence or mapped repository policy:
 
 - documentation/status update when product behavior or mapped policy requires it. Write or revise that documentation with `technical-writing`, including the closeout summary and the final commit message;
+- project context update, when the map names a **Project context** start page. Compare what shipped with the pages the Scope record expected to change and the requirements the plan cites. Propose the exact change to each page that is now wrong or incomplete, and make it through the `cloudless` skill, or in the file, after the developer agrees. Describe what is true now; leave out status, history and test evidence. Keep requirement IDs. Record a new decision only when it meets the project's own bar for one;
+- brief update, when the alignment document is a brief that several tickets share: correct it only where the agreed outcome changed, with the developer's agreement. When this was its last open ticket, suggest the closing steps the brief names;
 - learning capture, retrospective, or tabled note only when an observation warrants it;
 - changelog/release preparation only when delivery policy requires it;
 - a closeout summary whenever close decisions, manual evidence, or follow-ups need to remain resumable.
@@ -41,7 +43,7 @@ Do not force a retro, memory edit, status rewrite, AGENTS edit, empty tabled fil
 
 ## Closeout and delivery
 
-Write/update the closeout summary with Verify verdict, per-slice and applicable cumulative checks, what shipped, applicable documentation/learning actions, outstanding manual evidence, final commit state, integration decision, and every follow-up destination. Report unresolved observations and journal failures honestly; do not claim a complete audit trail while one remains. Update `workstream.md` with the summary and next action.
+Write/update the closeout summary with Verify verdict, per-slice and applicable cumulative checks, what shipped, every project context page updated (or `none needed`, with the reason), applicable documentation/learning actions, outstanding manual evidence, final commit state, integration decision, and every follow-up destination. Report unresolved observations and journal failures honestly; do not claim a complete audit trail while one remains. Update `workstream.md` with the summary and next action.
 
 When `workstream.md` names a `ticket`, offer to set it to `done` and add the closeout reference through the `cloudless` skill. Act only on the person's yes.
 

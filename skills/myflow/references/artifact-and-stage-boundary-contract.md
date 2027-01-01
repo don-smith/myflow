@@ -189,12 +189,13 @@ The shared alignment document holds what collaborators shape: intent, outcome, n
 
 - A `cloudless://` document link, such as `cloudless://team.cloudless.documents.team/documents/<id>`, is read and written through the `cloudless` skill in the Workspace the repository map names.
 - Any other value is a file path, absolute or relative to the repository root, read and written as a file. If the file has moved because its document was renamed, look in the same folder for the file whose frontmatter has `workstream: <id>`, use it, and record the new path in `alignment_document`.
+- When the document is a **brief** that several tickets share, the brief holds the agreed outcome and criteria for all of them. The Scope record then holds this workstream's own criteria, tiered and numbered, and names the brief's criterion that each comes from. Stages read the tiers and IDs from the Scope record, and the intent, outcome and non-goals from the brief. A change to what the brief agrees returns to Scope and needs the people who own the brief.
 - When `alignment_document` is absent, empty or `none`, the stage uses the alignment in the workstream's `scope/` record. Existing workstreams, and repositories with no alignment home, work this way.
 - When the reference cannot be read, the stage stops and names the failing reference.
 
 The Scope record (`scope/<timestamp>_<topic>.md`, `kind: myflow-alignment`) is the artifact `myflow stage accept` records. It states which version of the shared document was accepted: the Cloudless document version for a link, or the file's SHA-256 for a path, with the time. Collaborators may change the shared document after acceptance, so a later digest mismatch is not an error.
 
-The shared document, or the Scope record when there is none, also carries `ticket`, `ui_changes` and `ui_mockup`. When `ui_changes` is `yes`, a UI mock-up link is required before Implement: Plan does not mark the plan `ready`, and Implement does not start its first phase, while `ui_mockup` is empty or `none`. `workstream.md` records the `ticket` the work implements; Close offers to close it and acts only on the person's yes. Tracked follow-ups always have a ticket in the tracker the repository map names. When the map names no tracker, onboarding and Scope warn prominently.
+The shared document, or the Scope record when there is none or it is a brief, also carries `ticket`, `ui_changes` and `ui_mockup`. When `ui_changes` is `yes`, a UI mock-up link is required before Implement: Plan does not mark the plan `ready`, and Implement does not start its first phase, while `ui_mockup` is empty or `none`. `workstream.md` records the `ticket` the work implements; Close offers to close it and acts only on the person's yes. Tracked follow-ups always have a ticket in the tracker the repository map names. When the map names no tracker, onboarding and Scope warn prominently.
 
 ### Design disposition
 

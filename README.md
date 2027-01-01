@@ -214,6 +214,8 @@ Onboarding records the project's Cloudless Workspace, its tracker, and where ali
 - **Workstream ticket.** Scope records the ticket the work implements in `workstream.md`. Close offers to close it, and acts only on your yes.
 - **Follow-up dispositions.** At Verify, the decision owner confirms or changes a proposed disposition for each follow-up: **dismiss**, **group** (several findings in one ticket), or **individual** (one ticket each). Tracked follow-ups are always tickets, and the report lists each ticket reference.
 - **No tracker.** A repository with no tracker is an exception, and MyFlow says so loudly: onboarding and Scope warn, and Verify keeps follow-ups only in its report with the decision owner's explicit approval.
+- **Project context.** When the map names a start page for the project's requirements, glossary and decisions, Scope reads it and opens only the pages the work touches. Close names each page it updated, or says that none needed it.
+- **Briefs.** When a ticket links to a brief that several tickets share, Scope uses the brief as the shared alignment document and keeps this workstream's own criteria in the Scope record.
 
 The [contract](skills/myflow/references/artifact-and-stage-boundary-contract.md#alignment-document-reference) states how stages read the alignment document reference. The `scope`, `verify` and `close` skills hold the rest.
 

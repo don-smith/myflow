@@ -51,6 +51,7 @@ This is a compact index of repository-specific workflow knowledge. Linked source
 ## Cloudless
 
 - Workspace: `{Workspace name and ID | none}`
+- Project context: `{start page that leads to the requirements, glossary and decisions: cloudless:// document link | path | none}`
 - Alignment documents: `{Collection and folder in the Workspace | mapped folder path | decide per workstream | none}`
 - UI mock-ups: `{Exhibits in the Workspace | decide per workstream | none}`
 

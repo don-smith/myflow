@@ -160,3 +160,21 @@ test("Scope names the Scope record or the shared alignment document, never an am
     /record the finding and affected criteria in the shared alignment document, or in the Scope record when there is none, and in the manifest/,
   );
 });
+
+test("Scope starts from the mapped project context and reads only what the work touches", async () => {
+  const scope = await read("skills/scope/SKILL.md");
+  const readContext = scope.slice(scope.indexOf("## 1. Read repository context"), scope.indexOf("## 2. Frame the request"));
+  assert.match(readContext, /\*\*Project context\*\* start page[^\n]*only the requirements, terms, and decisions/);
+  assert.match(readContext, /map names none, skip/);
+  assert.match(await read("skills/onboard/templates/repository-map.md"), /^- Project context: /m);
+  assert.match(await read("skills/scope/templates/alignment.md"), /^## Project Context$/m);
+});
+
+test("a brief shared by several tickets is the alignment document, with this workstream's criteria in the Scope record", async () => {
+  const scope = await read("skills/scope/SKILL.md");
+  assert.match(scope, /\*\*Use the brief\*\*[^\n]*create no second document[^\n]*criteria in the Scope record/);
+  assert.match(await read(CONTRACT), /\*\*brief\*\* that several tickets share[^\n]*tiers and IDs from the Scope record/);
+  assert.match(await read(CONTRACT), /Scope record when there is none or it is a brief, also carries `ticket`, `ui_changes` and `ui_mockup`/);
+  assert.match(await read("skills/plan/SKILL.md"), /document is a brief, read both from the Scope record/);
+  assert.match(await read("skills/verify/SKILL.md"), /document is a brief, compare the Scope record's Must criteria instead/);
+});

@@ -34,8 +34,9 @@ A truly trivial, uninterrupted change may remain in conversation. It is not resu
 
 1. Start at the Git root. Run `myflow map discover --cwd <git-root>`, record the resolved map path, and read it when `found`. Follow its mapped operating instructions and artifact policy. If it is missing or stale for needed work, recommend `onboard`; do not invent repository policy.
    When the map's `Tracker` is `none` or missing, open with a prominent warning: **No tracker is mapped. Follow-ups from this workstream won't be tracked, and Verify will ask for approval before keeping them only in its report.**
-2. Read user-provided tickets, notes, or named files fully. Do not launch broad codebase exploration by default.
-3. Ask for a short description when no usable input is provided.
+2. Read user-provided tickets, notes, or named files fully. When a ticket links to a brief, read the brief too: it is what the team agreed for every ticket that links to it. Do not launch broad codebase exploration by default.
+3. When the map names a **Project context** start page, read that page, then only the requirements, terms, and decisions it points to for the area this work touches. Do not read the whole collection. When the map names none, skip this step. When a page the work needs cannot be read, say so; do not guess what it says.
+4. Ask for a short description when no usable input is provided.
 
 Scope may inspect a narrow source area only when it is necessary to classify material risk or choose a specialist. Deeper codebase, architecture, or external investigation belongs to the selected specialist.
 
@@ -53,6 +54,8 @@ Here is my current frame:
 ```
 
 Ask whether an alignment document already exists (a `cloudless://` document link or a mapped file path) and whether the work implements a ticket. Read an existing document as the alignment document reference rule in `../myflow/references/artifact-and-stage-boundary-contract.md` describes, and start the frame from it. Ask whether the work changes UI, and record the answer as `ui_changes` (`yes` or `no`).
+
+When the project context, the brief, the ticket and the request disagree, show the conflict and ask which is right. Do not choose silently.
 
 Ask focused questions until the work has, at minimum:
 
@@ -133,6 +136,7 @@ For a non-trivial workstream:
 
 1. Write the shared alignment document from `templates/alignment-document.md` relative to this skill:
    - **Adopt** a document the developer named: update it in place.
+   - **Use the brief** when the ticket links to one. Record it as `alignment_document` and create no second document. Several tickets share it, so change what it says only with the developer's agreement. Put this workstream's tiered criteria in the Scope record, as the alignment document reference rule describes.
    - Otherwise **create** one in the map's alignment-document home: through the `cloudless` skill for a Collection, or as a file in a mapped folder. When the map says `decide per workstream`, ask where.
    - When the map has no alignment home (`none` or missing), keep the shared sections in the Scope record and say so to the developer.
 2. Always write the Scope record from `templates/alignment.md` relative to this skill, at `<workstream-root>/<workstream-id>/scope/<timestamp>_<topic>.md`. When the developer accepts the alignment, fill its "Accepted shared document" line.
@@ -143,7 +147,7 @@ When `ui_changes: yes`, record an existing mock-up link in `ui_mockup`, or offer
 
 The shared alignment document must include: intent, desired outcome, non-goals, acceptance criteria in Must, Should, and Explicitly deferred tiers, optional appetite, `ui_changes`, and the ticket and mock-up links.
 
-The Scope record must include: `alignment_document` and the accepted version, optional Flow Item type, risk level/triggers, classification, selected depth, decisions/provenance, open questions, selected specialists, and suggested next action. With no shared document, it also holds the shared document's content.
+The Scope record must include: `alignment_document` and the accepted version, the project context pages read and the pages this work is expected to change, optional Flow Item type, risk level/triggers, classification, selected depth, decisions/provenance, open questions, selected specialists, and suggested next action. With no shared document, it also holds the shared document's content.
 
 ## Stage boundary
 

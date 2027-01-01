@@ -107,3 +107,9 @@ test("Close accepts the approved Verify report as the destination for report-onl
     /When the map names no tracker, "Verify report \(report-only, approved by <decision owner>\)" is the destination for the follow-ups the decision owner approved/,
   );
 });
+
+test("Close names the project context pages it updated, and changes them only with agreement", async () => {
+  const close = await readFile("skills/close/SKILL.md", "utf8");
+  assert.match(close, /\*\*Project context\*\* start page[^\n]*after the developer agrees[^\n]*Keep requirement IDs/);
+  assert.match(close, /every project context page updated \(or `none needed`, with the reason\)/);
+});

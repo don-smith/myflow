@@ -52,7 +52,7 @@ If no map exists, run `target`. Use its `mapPath` as the preferred writable loca
 
 ### 3. Inspect before asking
 
-Inspect applicable instruction files, manifests/task runners, CI, documentation, status/changelog/runbook locations, the ticket tracker, ADR/glossary candidates, local skills/templates, and Git delivery conventions. Record each source and what it establishes. Note any Cloudless Workspace, tracker, and document or mock-up locations you find; step 4 offers them as suggested answers. This is discovery, not an architecture review; recommend a dedicated assessment only when evidence warrants it.
+Inspect applicable instruction files, manifests/task runners, CI, documentation, status/changelog/runbook locations, the ticket tracker, ADR/glossary candidates, local skills/templates, and Git delivery conventions. Record each source and what it establishes. Note any Cloudless Workspace, tracker, and document or mock-up locations you find; step 4 offers them as suggested answers. When the project has a page that leads to its requirements, glossary and decisions, record it as `Project context` in the map's `Cloudless` section; otherwise record `none`. Scope starts from that page, and Close keeps the pages it leads to current. This is discovery, not an architecture review; recommend a dedicated assessment only when evidence warrants it.
 
 ### 4. Ask for the Cloudless inputs and the tracker
 
